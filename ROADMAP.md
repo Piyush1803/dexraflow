@@ -10,6 +10,7 @@ What is planned, roughly in order. Nothing here is a promise or a date.
 | Suggest: rule changes from your history, no AI | Done |
 | Ask: change rules in plain words | Done |
 | Connector kit: contracts, contract tests, scaffold and check commands | Done |
+| Look-back audit: what was lost before Dexraflow was installed | Done |
 | **Salesforce connector** | **In progress** |
 | Say why a lead went missing (which sync or workflow failed) | Planned |
 | Postgres storage | Planned |
