@@ -27,6 +27,12 @@ manager_slack_mention: ""         # for escalations, e.g. "<@U0123ABCD>"
 sources: [hubspot_forms, webhook]
 hubspot_form_ids: []              # the HubSpot forms that are demo requests
 
+# The look-back audit (`dexraflow audit`). It is read-only.
+audit:
+  internal_domains: []            # your own domains, e.g. [yourcompany.com]: left out of the audit
+  exclude_emails: []              # single test addresses to leave out
+  late_owner_hours: 24            # an owner assigned later than this counts as late
+
 actions:
   create_contact: "off"           # a form fill never reached the CRM: create the contact
   assign_owner: "off"             # no owner: assign the next rep in the rotation

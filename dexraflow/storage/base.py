@@ -12,7 +12,7 @@ ACTION_FIELDS = ("account_id", "contact_id", "email", "lead_key", "check_name", 
                  "after_value", "mode", "status", "reason")
 LEAD_FIELDS = ("lead_key", "account_id", "email", "contact_id", "source", "submitted_at", "created_at",
                "started_at", "owner_id", "owner_name", "owner_assigned_at", "replied_at", "reply_kind",
-               "origin", "fields")
+               "origin", "fields", "backfilled", "backfilled_at")
 
 
 class StorageError(RuntimeError):

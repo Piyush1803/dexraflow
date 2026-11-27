@@ -157,7 +157,7 @@ class Engine:
         if not dry_run:
             for lead in leads:
                 self.ctx.storage.upsert_lead(to_row(lead))
-        report: dict[str, Any] = {"leads": leads, "acted": [], "would": [], "skipped": []}
+        report: dict[str, Any] = {"leads": leads, "acted": [], "would": [], "skipped": [], "backfilled": 0}
         usable = []
         for check in self.checks:        # a check the connector cannot support is skipped, and said so
             missing = self.ctx.crm.missing(*check.requires)
@@ -168,11 +168,21 @@ class Engine:
             else:
                 usable.append(check)
         for lead in leads:
+            if self._backfilled(lead):     # found by the look-back audit: reported there, never acted on
+                report["backfilled"] += 1
+                continue
             for check in usable:
                 reason = check.due(lead, self.ctx.rules, now)
                 if reason:
                     self._handle(lead, check, reason, dry_run, report)
         return report
+
+    def _backfilled(self, lead: dict) -> bool:
+        """True for a request the look-back audit recorded: one that arrived before the audit
+        ran. A later request from the same person is a new request and is followed as usual."""
+        stored = self.ctx.storage.get_lead(lead["lead_key"]) or {}
+        cutoff = parse_ts(stored.get("backfilled_at")) if stored.get("backfilled") else None
+        return bool(cutoff and lead.get("started_at") and lead["started_at"] <= cutoff)
 
     def _handle(self, lead: dict, check: Check, reason: str, dry_run: bool, report: dict) -> None:
         existing = self.ctx.storage.find_action(lead["lead_key"], check.name)
