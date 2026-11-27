@@ -103,10 +103,12 @@ mistake at once. A mode is one of `auto`, `suggest` or `"off"`. If you changed t
 ### 8. DX104: time zone confusion
 
 **You see:** leads routed to the weekend or after-hours owner at the wrong time, or
-`WARN  Time zone` from `dexraflow doctor`.
+``WARN  Time zone: `timezone` is not set in the rules file, so UTC is assumed`` from
+`dexraflow doctor`.
 
-**Cause:** weekends and business hours are judged in the `timezone` of `rules.yaml`, which
-starts as UTC. They are not judged in your computer's zone or in HubSpot's.
+**Cause:** weekends and business hours are judged in the `timezone` of `rules.yaml`. They
+are not judged in your computer's zone or in HubSpot's. Without a `timezone` line, UTC is
+assumed.
 
 **Fix:** set `timezone` to your team's zone, by its IANA name: `Europe/Berlin`,
 `America/New_York`, `Asia/Kolkata`. Waiting times (30 minutes without an owner) never

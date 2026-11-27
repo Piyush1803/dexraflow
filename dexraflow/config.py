@@ -59,6 +59,16 @@ def check_rules(path: Path | None = None) -> list:
     return rules_check.problems(text, [c.action for c in checks.all_checks()], list(sources.available()))
 
 
+def settings_in_file(path: Path | None = None) -> set[str]:
+    """The names of the settings the rules file sets itself (the rest come from the defaults)."""
+    p = path or rules_path()
+    try:
+        raw = yaml.safe_load(p.read_text(encoding="utf-8-sig")) if p.exists() else None
+    except (OSError, UnicodeDecodeError, yaml.YAMLError):
+        return set()
+    return {str(k) for k in raw} if isinstance(raw, dict) else set()
+
+
 def load_rules(path: Path | None = None) -> dict[str, Any]:
     """rules.yaml merged over the defaults. A missing file means the defaults: every write off.
     A file with a mistake is refused, naming the line and the field."""

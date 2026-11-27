@@ -180,13 +180,37 @@ def test_the_ai_key_is_checked_only_when_it_is_set(setup, monkeypatch):
 def test_a_wrong_clock_and_an_unset_time_zone_are_warnings(setup, monkeypatch):
     code, text, _ = check([token_info(date=datetime(2020, 1, 1, tzinfo=timezone.utc))])
     assert code == 0 and "WARN  Clock" in text and "minutes away from HubSpot's clock" in text
-    f = doctor.Facts(rules={"timezone": "UTC"})
-    doctor.check_clock(f, None)
-    here = datetime.now().astimezone().utcoffset().total_seconds()
-    assert f.lines[-1].status == (doctor.PASS if here == 0 else doctor.WARN)
     f = doctor.Facts(rules={"timezone": "Not/AZone"})
     doctor.check_clock(f, None)
     assert f.lines[-1].status == doctor.FAIL and f.lines[-1].code == "DX104"
+
+
+def test_a_time_zone_that_is_not_set_is_a_warning_that_names_the_assumed_zone(setup):
+    code, text, _ = check([token_info()])                                   # the fixture's rules file sets Europe/Berlin
+    assert "PASS  Time zone: weekends and business hours are judged in Europe/Berlin" in text
+    (setup / "rules.yaml").write_text("lookback_days: 7\n", encoding="utf-8")           # a rules file with no timezone line
+    code, text, _ = check([token_info()])
+    assert code == 0                                                        # a warning, not a failure
+    assert "WARN  Time zone: `timezone` is not set in the rules file, so UTC is assumed" in text and "[DX104]" in text
+    assert "Add a line such as `timezone: Europe/Berlin`" in text
+    (setup / "rules.yaml").write_text("timezone: UTC\n", encoding="utf-8")              # UTC chosen on purpose: no warning
+    code, text, _ = check([token_info()])
+    assert "PASS  Time zone: weekends and business hours are judged in UTC" in text
+    (setup / "rules.yaml").unlink()                                         # no rules file at all
+    code, text, _ = check([token_info()])
+    assert "so UTC is assumed" in text
+
+
+def test_weekends_and_business_hours_are_judged_in_the_rules_time_zone(world):
+    from datetime import timedelta
+    from tests.conftest import NOW
+    saturday_morning_utc = NOW.replace(day=28, hour=3)                      # Saturday 03:00 UTC is Friday evening in Los Angeles
+    lead = {"started_at": saturday_morning_utc}
+    world.rules.update(weekend_owner_id="33", after_hours_owner_id="22", timezone="UTC")
+    assert world.engine().ctx.routed_owner(lead) == "33"                    # weekend in UTC
+    world.rules["timezone"] = "America/Los_Angeles"
+    assert world.engine().ctx.routed_owner(lead) == "22"                    # Friday 19:00 there: after hours, not the weekend
+    assert world.engine().ctx.routed_owner({"started_at": saturday_morning_utc - timedelta(hours=5)}) is None   # Friday 14:00: business hours
 
 
 def test_limits_are_listed_before_a_run_in_plain_words(setup, monkeypatch):

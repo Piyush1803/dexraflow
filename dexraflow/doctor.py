@@ -29,7 +29,7 @@ from zoneinfo import ZoneInfo
 import requests
 
 from . import http as transport
-from .config import allowed_write_accounts, check_rules, db_path, load_rules, rules_path
+from .config import RULES_DEFAULTS, allowed_write_accounts, check_rules, db_path, load_rules, rules_path, settings_in_file
 from .errors import CATALOG, TROUBLESHOOTING, mask
 
 PASS, WARN, FAIL = "pass", "warn", "fail"
@@ -350,21 +350,22 @@ def check_clock(f: Facts, server_date: str | None, now: datetime | None = None) 
               fix="Turn on automatic date and time. With a wrong clock, leads look stuck too early or too late.")
     else:
         _line(f, PASS, "Clock", f"this machine says {stamp}, in step with HubSpot's clock.")
-    name = str((f.rules or {}).get("timezone") or "UTC")
+    name = str((f.rules or {}).get("timezone") or RULES_DEFAULTS["timezone"])
     try:
         local = now.astimezone(ZoneInfo(name))
     except Exception:
         _line(f, FAIL, "Time zone", f"'{name}' in the rules file is not a time zone.", "DX104")
         return
     machine = time.strftime("%Z") or "unknown"
-    offset = datetime.now().astimezone().utcoffset()
-    text = f"weekends and business hours are judged in {name}, where it is now {local.strftime('%A %H:%M')}. This machine is on {machine}."
-    if name == "UTC" and offset and offset.total_seconds() != 0:
-        _line(f, WARN, "Time zone", text, "DX104",
-              cause="`timezone` in rules.yaml is UTC, but this machine is not on UTC, so your team is probably not either.",
-              fix="Set `timezone` in rules.yaml to your team's zone, for example Europe/Berlin. Times in reports are always exact; only weekend and after-hours routing depends on this.")
+    where = f"where it is now {local.strftime('%A %H:%M')}. This machine is on {machine}."
+    if "timezone" not in settings_in_file():
+        _line(f, WARN, "Time zone", f"`timezone` is not set in the rules file, so {name} is assumed: weekends and business hours "
+                                    f"are judged in {name}, {where}", "DX104",
+              cause="The rules file has no `timezone` line, or there is no rules file.",
+              fix="Add a line such as `timezone: Europe/Berlin` to rules.yaml, with your team's zone by its IANA name. "
+                  "Waiting times never depend on it; only weekend and after-hours routing does.")
     else:
-        _line(f, PASS, "Time zone", text)
+        _line(f, PASS, "Time zone", f"weekends and business hours are judged in {name}, {where}")
 
 
 # ---------------------------------------------------------------- running them
