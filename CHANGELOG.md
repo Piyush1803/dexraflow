@@ -30,6 +30,10 @@ All notable changes to this project are recorded here. The format follows
 - Messages Slack did not take are kept and sent on the next run.
 - A local rotating log file (`dexraflow.log`), off the screen, with secrets masked.
 - `dexraflow report-bug`: a summary that is safe to paste into an issue.
+- `dexraflow run` exits with code 3 when it finished but skipped items. The exit codes are
+  listed in TROUBLESHOOTING.md.
+- `dexraflow doctor` warns when the rules file sets no `timezone` and names the zone assumed.
+- AI calls have an explicit timeout (`DEXRAFLOW_AI_TIMEOUT`, default 120 seconds).
 - CI on Linux, macOS and Windows, with a test that builds the package and installs it from
   the built file.
 - `DEXRAFLOW_NOTIFIER` selects a notifier by name. Without it nothing changes: Slack when

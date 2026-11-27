@@ -148,7 +148,7 @@ message. Dexraflow removes a lock by itself when its process is gone, or after
 | <a id="dx105"></a>DX105 | configuration | This Python version is too old. | Install Python 3.10 or newer and install Dexraflow again in a new virtual environment. |
 | <a id="dx202"></a>DX202 | credentials | The HubSpot key belongs to another account. | Set `HUBSPOT_PORTAL_ID` to the account the key was created in, or use that account's key. |
 | <a id="dx205"></a>DX205 | credentials | The AI provider rejected the key. | Create a new key and put it in `ANTHROPIC_API_KEY`. |
-| <a id="dx501"></a>DX501 | service unavailable | A service could not be reached, or had a temporary failure. | Check the network and the service's status page, then run again. Skipped items are picked up on the next run. |
+| <a id="dx501"></a>DX501 | service unavailable | A service could not be reached, or had a temporary failure. The message names it: `Could not reach HubSpot at api.hubapi.com`. The network library's own text is shown only with `--debug`. | Check the network and the service's status page, then run again. Skipped items are picked up on the next run. |
 | <a id="dx502"></a>DX502 | service unavailable | Storage cannot be read or written. | Check `DEXRAFLOW_DB`, free disk space, and that no other program holds the file. Dexraflow stops before changing the CRM when this happens. |
 | <a id="dx601"></a>DX601 | bad data | A service sent an answer Dexraflow could not use. | The item was skipped. If it repeats, run `dexraflow report-bug` and open an issue. |
 | <a id="dx602"></a>DX602 | bad data | The request could not be carried out as asked. | Check the action id or the value you gave. |
@@ -182,7 +182,8 @@ note says what was and was not done.
 
 - **Log file.** Dexraflow writes `dexraflow.log` in the folder you run it from, and nothing
   to the screen. The file rotates at 1 MB and three old copies are kept. Keys, webhook
-  addresses and email addresses are masked before a line is written. Set `DEXRAFLOW_LOG` to
+  addresses and email addresses are masked before a line is written, and every web address
+  is cut down to its server, so no record id from a request reaches the file. Set `DEXRAFLOW_LOG` to
   another path, or to `off` for no file.
 - **`--debug`.** Add it to any command to see the technical details of an error, including
   the stack trace. Secrets are still masked.
