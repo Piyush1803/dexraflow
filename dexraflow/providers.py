@@ -21,11 +21,17 @@ NO_KEY_HELP = (f"`ask` needs an AI key and none is set.\n"
 
 
 class ProviderError(RuntimeError):
-    pass
+    code = "DX601"
 
 
 class MissingKey(ProviderError):
-    pass
+    code = "DX204"
+
+
+def _coded(message: str, code: str) -> ProviderError:
+    err = ProviderError(message)
+    err.code = code
+    return err
 
 
 class Provider(ABC):
@@ -48,6 +54,8 @@ class AnthropicProvider(Provider):
         except ImportError as e:
             raise ProviderError("The Anthropic SDK is not installed. Run: pip install anthropic") from e
         self._anthropic = anthropic
+        # The SDK brings its own timeout and retries rate limits and temporary failures twice,
+        # honouring the provider's retry hints.
         self._client = anthropic.Anthropic(api_key=key)
         self.model = model or os.environ.get(MODEL_ENV) or DEFAULT_MODEL
 
@@ -61,15 +69,15 @@ class AnthropicProvider(Provider):
                 output_config={"effort": "medium", "format": {"type": "json_schema", "schema": schema}},
             )
         except a.AuthenticationError as e:
-            raise ProviderError(f"The AI key was rejected. Check {KEY_ENV} in .env.") from e
+            raise _coded(f"The AI key was rejected. Check {KEY_ENV} in .env.", "DX205") from e
         except a.NotFoundError as e:
             raise ProviderError(f"The model '{self.model}' was not found. Check {MODEL_ENV}.") from e
         except a.RateLimitError as e:
-            raise ProviderError("The AI provider is rate limiting this key. Try again in a minute.") from e
+            raise _coded("The AI provider is rate limiting this key. Try again in a minute.", "DX401") from e
         except a.APIStatusError as e:
-            raise ProviderError(f"The AI provider returned an error (HTTP {e.status_code}).") from e
+            raise _coded(f"The AI provider returned an error (HTTP {e.status_code}).", "DX501" if e.status_code >= 500 else "DX601") from e
         except a.APIConnectionError as e:
-            raise ProviderError("Could not reach the AI provider. Check the network connection.") from e
+            raise _coded("Could not reach the AI provider. Check the network connection.", "DX501") from e
         if response.stop_reason == "refusal":
             return {"status": "refuse", "message": "The model declined this request.", "changes": []}
         if response.stop_reason == "max_tokens":
@@ -97,4 +105,4 @@ def get_provider() -> Provider:
     name = (os.environ.get(PROVIDER_ENV) or "anthropic").lower()
     if name == "anthropic":
         return AnthropicProvider()
-    raise ProviderError(f"Unknown AI provider '{name}'. Supported: anthropic.")
+    raise _coded(f"Unknown AI provider '{name}'. Supported: anthropic.", "DX103")

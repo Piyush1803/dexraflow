@@ -21,5 +21,7 @@ def get_sources(names: list[str]) -> list[LeadSource]:
     found = available()
     unknown = [n for n in names if n not in found]
     if unknown:
-        raise ValueError(f"unknown lead source(s): {', '.join(unknown)}. Available: {', '.join(sorted(found))}")
+        err = ValueError(f"unknown lead source(s): {', '.join(unknown)}. Available: {', '.join(sorted(found))}")
+        err.code = "DX103"      # type: ignore[attr-defined]
+        raise err
     return [found[n]() for n in names]
