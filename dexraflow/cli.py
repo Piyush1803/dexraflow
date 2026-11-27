@@ -16,6 +16,9 @@
 Add --debug to any command to see the technical details of an error (secrets stay masked).
 
 Every action is "off" until rules.yaml turns it on, so `run` only reports at first.
+
+Exit codes: 0 done; 1 an error, or a failed setup check; 2 `ask` has no AI key;
+3 a run finished but skipped items because something outside failed.
 """
 from __future__ import annotations
 
@@ -45,6 +48,7 @@ from .suggest import find_proposals, format_proposal
 from .util import load_dotenv, utcnow
 
 Out = Callable[[str], None]
+EXIT_SKIPPED = 3      # a run finished, but left items out because something outside failed
 
 
 def build_engine() -> Engine:
@@ -80,6 +84,9 @@ def cmd_run(engine: Engine, dry_run: bool, out: Out = print) -> int:
         out("Nothing was changed. Turn a rule on in rules.yaml (or with `dexraflow ask`) to let Dexraflow act.")
     elif dry_run:
         out("Dry run: nothing was changed, logged or posted.")
+    if items:
+        out(f"The run finished with skipped items (exit code {EXIT_SKIPPED}).")
+        return EXIT_SKIPPED
     return 0
 
 

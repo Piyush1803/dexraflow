@@ -82,7 +82,8 @@ the same HubSpot account. Dexraflow waits and tries each call up to four times, 
 as the service asks, before it gives up on that item.
 
 **Fix:** usually nothing. Skipped items are picked up on the next run and nothing is left
-half-changed. If it happens on every run, run less often or lower `lookback_days` in
+half-changed. A run that skipped items ends with exit code 3, so a schedule can tell it
+from a clean run. If it happens on every run, run less often or lower `lookback_days` in
 `rules.yaml`.
 
 <a id="dx101"></a>
@@ -150,6 +151,17 @@ message. Dexraflow removes a lock by itself when its process is gone, or after
 | <a id="dx601"></a>DX601 | bad data | A service sent an answer Dexraflow could not use. | The item was skipped. If it repeats, run `dexraflow report-bug` and open an issue. |
 | <a id="dx602"></a>DX602 | bad data | The request could not be carried out as asked. | Check the action id or the value you gave. |
 | <a id="dx901"></a>DX901 | internal | A bug in Dexraflow. | Run the command again with `--debug`, run `dexraflow report-bug`, and open an issue with both. |
+
+## Exit codes
+
+A schedule or a monitor can tell a clean run from one that needs a look.
+
+| Code | Meaning | What to do |
+|---|---|---|
+| 0 | The command did what was asked. | Nothing. |
+| 1 | An error stopped the command, or a setup check failed. Nothing was half-changed. | Read the error code printed with it. |
+| 2 | `dexraflow ask` was run with no AI key. | See [DX204](#dx204). |
+| 3 | A run finished, but skipped one or more items because something outside failed. Everything else was handled. | Usually nothing: the next run picks the skipped items up. If it is 3 every time, read the codes printed at the end of the run. |
 
 ## An action that failed or was interrupted
 

@@ -1,5 +1,6 @@
 """The command line when things go wrong: coded errors, --debug, the checks before a run, the lock."""
 import os
+from pathlib import Path
 
 import pytest
 
@@ -97,11 +98,24 @@ def test_skipped_items_are_printed_at_the_end_with_their_code(world):
     out = []
     engine = world.engine()
     engine.run = lambda dry_run=False: world.run()
-    assert cli.cmd_run(engine, False, out.append) == 0
+    assert cli.cmd_run(engine, False, out.append) == cli.EXIT_SKIPPED == 3      # finished, but not everything was handled
     text = "\n".join(out)
+    assert out[-1] == "The run finished with skipped items (exit code 3)."
     assert "Skipped 2 item(s) because something outside failed. Nothing was half-changed" in text
     assert "lead blake.sample@example.com: HubSpot is limiting requests [DX401, rate limit] See TROUBLESHOOTING.md#dx401" in text
     assert world.crm.writes == []
+    doc = (Path(__file__).resolve().parent.parent / "TROUBLESHOOTING.md").read_text(encoding="utf-8")
+    assert "| 3 |" in doc and "skipped" in doc.split("| 3 |")[1].splitlines()[0]          # the code is documented
+
+
+def test_a_clean_run_and_a_dry_run_with_skips_use_the_right_exit_code(world):
+    world.lead("ada.example@example.com", 45)
+    engine = world.engine()
+    engine.run = lambda dry_run=False: world.run()
+    assert cli.cmd_run(engine, False, lambda s: None) == 0
+    world.crm = LimitedCRM(OWNERS, account_id="acct")
+    engine = world.engine()
+    assert cli.cmd_run(engine, True, lambda s: None) == cli.EXIT_SKIPPED       # a dry run that could not read everything says so too
 
 
 def test_an_interrupted_action_is_shown_and_needs_force(world):
