@@ -279,6 +279,15 @@ confirmed against the real service. Change the status only after a real run on a
 
 TODO: one or two sentences.
 
+## What it supports and what it does not
+
+List every feature, and say plainly what is missing. `dexraflow doctor` and `dexraflow run`
+tell the user what will be skipped; this page tells them before they install.
+
+| Feature | Supported |
+|---|---|
+| TODO | Yes / No |
+
 ## Permissions it needs
 
 List the narrowest permissions the vendor offers that make this work, read-only first.
