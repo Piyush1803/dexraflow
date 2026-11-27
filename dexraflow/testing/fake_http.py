@@ -60,7 +60,7 @@ def load_fixture(folder: Path, name: str) -> dict:
     path = Path(folder) / f"{name}.json"
     if not path.exists():
         raise FixtureError(f"the fixture {path} is missing. Every connector needs it: see CONNECTORS.md.")
-    data = json.loads(path.read_text())
+    data = json.loads(path.read_text(encoding="utf-8"))
     if "exchanges" not in data or "expect" not in data:
         raise FixtureError(f"{path} must have an 'exchanges' list and an 'expect' object.")
     return data

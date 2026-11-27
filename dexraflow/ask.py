@@ -131,7 +131,7 @@ def interpret(request: str, provider: Provider, rules_path: Path, owners: dict[s
     if EMAIL_RE.search(request):
         return Result("refuse", "Leave lead and contact details out of the request. Rules apply to all leads; "
                                 "name a sales rep by their name, never a lead by their email.")
-    old_text = rules_path.read_text()
+    old_text = rules_path.read_text(encoding="utf-8-sig")
     rules = rulesfile.normalise(yaml.safe_load(old_text) or {})
     labels = owner_labels(owners)
     ids = {name: oid for oid, name in labels.items()}

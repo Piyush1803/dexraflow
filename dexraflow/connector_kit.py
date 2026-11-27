@@ -32,7 +32,7 @@ def find_repo(start: Path | None = None) -> Path:
     here = (start or Path.cwd()).resolve()
     for folder in (here, *here.parents):
         toml = folder / "pyproject.toml"
-        if toml.exists() and (folder / "dexraflow").is_dir() and re.search(r'^name\s*=\s*"dexraflow"', toml.read_text(), re.M):
+        if toml.exists() and (folder / "dexraflow").is_dir() and re.search(r'^name\s*=\s*"dexraflow"', toml.read_text(encoding="utf-8"), re.M):
             return folder
     raise KitError("Run this inside a clone of the Dexraflow repository: git clone https://github.com/dexraflow/dexraflow.git")
 
@@ -310,6 +310,12 @@ Source: TODO link to the vendor's official documentation, and the date you read 
     return {"code": code, "test": test, "doc": doc, "scenarios": scenarios, "env": env_names, "folder": folder}
 
 
+def _write(path: Path, text: str) -> None:
+    """UTF-8 with plain line ends on every system, so a scaffold looks the same everywhere."""
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+
+
 def cmd_new(name: str, kind: str, root: Path | None = None, out: Out = print) -> int:
     if kind not in TYPES:
         raise KitError(f"--type must be one of: {', '.join(TYPES)}")
@@ -325,21 +331,21 @@ def cmd_new(name: str, kind: str, root: Path | None = None, out: Out = print) ->
         if p.exists():
             raise KitError(f"{p.relative_to(root)} already exists. Pick another name, or delete it first.")
     import json
-    code_path.write_text(t["code"])
+    _write(code_path, t["code"])
     fixtures.mkdir(parents=True)
     for scenario, expect in t["scenarios"].items():
-        (fixtures / f"{scenario}.json").write_text(json.dumps({
+        _write(fixtures / f"{scenario}.json", json.dumps({
             "description": "TODO: describe this scenario",
             "_todo": "Fill 'exchanges' from the vendor's API reference, with made-up data and example.com addresses only. "
                      "Then make 'expect' match. See dexraflow/testing/fake_http.py for the format.",
             "exchanges": [], "expect": expect}, indent=2) + "\n")
     test_path.parent.mkdir(parents=True, exist_ok=True)
-    test_path.write_text(t["test"])
+    _write(test_path, t["test"])
     doc_path.parent.mkdir(parents=True, exist_ok=True)
-    doc_path.write_text(t["doc"])
+    _write(doc_path, t["doc"])
     env_path = root / ".env.example"
-    existing = env_path.read_text() if env_path.exists() else ""
-    env_path.write_text(existing.rstrip("\n") + f"\n\n# {name} ({kind} connector, experimental)\n" + "".join(f"{v}=\n" for v in t["env"]))
+    existing = env_path.read_text(encoding="utf-8") if env_path.exists() else ""
+    _write(env_path, existing.rstrip("\n") + f"\n\n# {name} ({kind} connector, experimental)\n" + "".join(f"{v}=\n" for v in t["env"]))
     out(f"Created a {kind} connector named '{name}' (status: experimental):")
     for p in (code_path, test_path, fixtures, doc_path, env_path):
         out(f"  {p.relative_to(root)}{'/' if p.is_dir() else ''}")
