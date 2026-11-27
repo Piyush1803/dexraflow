@@ -89,9 +89,9 @@ def lines() -> list[str]:
         out.append(f"  {code} ({kind}): {title}. Seen {n} time(s), last on {day}.")
     if not codes:
         out.append("  none" if logs.log_path() else "  the log file is switched off")
-    out += ["", "Paste this into a new issue and add what you did and what you expected:",
-            "  https://github.com/dexraflow/dexraflow/issues/new"]
-    return [mask(line, emails=True) for line in out]
+    out = [mask(line, emails=True, paths=True) for line in out]
+    return out + ["", "Paste this into a new issue and add what you did and what you expected:",
+                  "  https://github.com/dexraflow/dexraflow/issues/new"]
 
 
 def run(out: Callable[[str], None] = print) -> int:

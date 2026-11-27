@@ -2,7 +2,8 @@
 
 The file (DEXRAFLOW_LOG, default ./dexraflow.log) rotates at 1 MB and keeps three old
 copies. Every line is masked before it is written: keys, tokens, webhook addresses and
-email addresses never reach it. Nothing is ever sent anywhere. Set DEXRAFLOW_LOG=off to
+email addresses never reach it, and a web address is cut down to its server, so a record id
+in a request address cannot reach it either. Nothing is ever sent anywhere. Set DEXRAFLOW_LOG=off to
 keep no file. `--debug` also prints the log to the screen, masked the same way.
 """
 from __future__ import annotations
@@ -24,9 +25,9 @@ log = logging.getLogger("dexraflow")
 
 class Masked(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
-        record.msg, record.args = mask(record.getMessage(), emails=True), ()
+        record.msg, record.args = mask(record.getMessage(), emails=True, paths=True), ()
         if record.exc_info:
-            record.exc_text, record.exc_info = mask(logging.Formatter().formatException(record.exc_info), emails=True), None
+            record.exc_text, record.exc_info = mask(logging.Formatter().formatException(record.exc_info), emails=True, paths=True), None
         return True
 
 

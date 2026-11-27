@@ -86,6 +86,55 @@ def test_report_bug_is_safe_to_paste(monkeypatch, tmp_path, capsys):
     assert not re.search(r"[\w.+-]+@[\w-]+\.\w+", text.replace("issues/new", ""))
 
 
+def test_record_ids_from_request_addresses_never_reach_the_log_or_the_bug_report(monkeypatch, tmp_path, capsys):
+    """A run where HubSpot fails on calls whose addresses hold a contact id: the id stays out of both."""
+    import requests
+    from dexraflow import cli
+    from dexraflow.crm.hubspot import HubSpotCRM
+    from dexraflow.engine import Context, Engine
+    from dexraflow.notify import ConsoleNotifier
+    from dexraflow.sources.memory import MemorySource
+    from tests.conftest import NOW, ago
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("DEXRAFLOW_LOG", "dexraflow.log")
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    logs.setup(debug=False)
+
+    class Session:
+        headers = {}
+
+        def request(self, method, url, **kw):
+            if "contacts/search" in url:
+                return type("R", (), {"status_code": 200, "text": "x", "headers": {}, "json": lambda self: {"results": [
+                    {"id": "555001", "properties": {"email": "ada.example@example.com", "createdate": ago(45).isoformat()}}]}})()
+            if "/owners" in url:
+                return type("R", (), {"status_code": 200, "text": "x", "headers": {}, "json": lambda self: {"results": []}})()
+            raise requests.ConnectionError(f"HTTPSConnectionPool(host='api.hubapi.com', port=443): Max retries exceeded with url: {url}")
+    crm = HubSpotCRM("made-up-token-000000", "424242", allowed_writes={"424242"}, session=Session())
+    source = MemorySource()
+    source.add("ada.example@example.com", ago(45))
+    storage = SqliteStorage(tmp_path / "dexraflow.db")
+    said = []
+    engine = Engine(Context(crm, storage, ConsoleNotifier(said.append, prefix=""), {
+        "lookback_days": 7, "grace_minutes_no_owner": 30, "reply_window_minutes": 60, "escalate_after_minutes": 120,
+        "form_to_contact_minutes": 15, "rotation_owner_ids": ["11"], "fallback_owner_id": None, "timezone": "UTC",
+        "actions": {"assign_owner": "auto"}, "business_hours_start": 9, "business_hours_end": 18}), [source])
+    report = engine.run(NOW)                               # reading replies fails on /contacts/555001/associations/...
+    assert report["skipped_items"] and report["skipped_items"][0]["reason"] == "Could not reach HubSpot at api.hubapi.com (the connection failed)"
+    logging.getLogger("dexraflow.engine").warning("could not read owners: %s", "GET https://api.hubapi.com/crm/v3/objects/contacts/555001 -> HTTP 500")
+    out = []
+    engine.run = lambda dry_run=False: report
+    assert cli.cmd_run(engine, False, out.append) == 3
+    close_log()
+    log_text = "".join(p.read_text(encoding="utf-8") for p in tmp_path.glob("dexraflow.log*"))
+    assert "code=DX501" in log_text and "https://api.hubapi.com/..." in log_text
+    assert bugreport.run() == 0
+    bug_text = capsys.readouterr().out
+    assert "DX501 (service unavailable)" in bug_text
+    for text in (log_text, bug_text, "\n".join(said)):
+        assert "555001" not in text and "contacts/" not in text and "ada.example" not in text and "HTTPSConnectionPool" not in text
+
+
 def test_report_bug_works_on_an_empty_folder_and_makes_no_call(monkeypatch, tmp_path, capsys):
     import requests
     monkeypatch.chdir(tmp_path)
