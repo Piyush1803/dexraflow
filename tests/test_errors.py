@@ -65,3 +65,34 @@ def test_secrets_are_masked_everywhere(monkeypatch):
     assert errors.mask(f"posting to {HOOK} failed") == "posting to https://hooks.slack.com/services/*** failed"   # even when not in the environment
     assert errors.mask('{"tokenKey": "abcdefgh12345678"}') == '{"tokenKey": "***"}'
     assert errors.mask("ada.example@example.com wrote", emails=True) == "<email> wrote"
+
+
+RAW = "HTTPSConnectionPool(host='api.hubapi.com', port=443): Max retries exceeded with url: /crm/v3/objects/contacts/555001 (Caused by NewConnectionError('<urllib3.connection.HTTPSConnection object at 0x10f3a1d50>: Failed to establish a new connection: [Errno 8] nodename nor servname provided'))"
+
+
+def test_a_service_that_cannot_be_reached_is_said_in_plain_words():
+    told = errors.explain(requests.ConnectionError(RAW))
+    assert told.code == "DX501" and told.what == "Could not reach HubSpot at api.hubapi.com."
+    plain = errors.render(requests.ConnectionError(RAW))
+    for raw in ("HTTPSConnectionPool", "Max retries", "urllib3", "Errno", "555001", "0x10f3a1d50"):
+        assert raw not in plain, raw                                     # no library text and no record id by default
+    debug = errors.render(requests.ConnectionError(RAW), debug=True)
+    assert debug.startswith("Error DX501 (service unavailable): Could not reach HubSpot at api.hubapi.com.")
+    assert "HTTPSConnectionPool" in debug and "Max retries" in debug     # the raw text is there when asked for
+
+
+def test_the_plain_sentence_names_the_service_when_it_can():
+    slow = requests.ReadTimeout("HTTPSConnectionPool(host='hooks.slack.com', port=443): Read timed out. (read timeout=20)")
+    assert errors.explain(slow).what == "Could not reach Slack at hooks.slack.com in time: no answer came back."
+    other = requests.ConnectionError("HTTPSConnectionPool(host='leads.example.com', port=443): Max retries exceeded")
+    assert errors.explain(other).what == "Could not reach the service at leads.example.com."
+    assert errors.explain(requests.ConnectionError("Connection aborted.")).what == "Could not reach the service."
+    with_request = requests.ConnectionError("boom")
+    with_request.request = type("Req", (), {"url": "https://api.anthropic.com/v1/messages"})()
+    assert errors.explain(with_request).what == "Could not reach the AI provider at api.anthropic.com."
+
+
+def test_web_addresses_are_cut_to_the_server_for_the_log_and_the_bug_report():
+    text = errors.mask("GET https://api.hubapi.com/crm/v3/objects/contacts/555001?properties=email failed; see https://example.com/", paths=True)
+    assert text == "GET https://api.hubapi.com/... failed; see https://example.com/"
+    assert "555001" in errors.mask("GET https://api.hubapi.com/crm/v3/objects/contacts/555001")      # the screen keeps it for --debug

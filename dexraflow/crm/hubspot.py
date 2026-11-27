@@ -13,6 +13,7 @@ import logging
 import os
 from datetime import datetime, timezone
 from typing import Any
+from urllib.parse import urlsplit
 
 import requests
 
@@ -37,6 +38,7 @@ class HubSpotError(CRMError):
     body: Any = None
     code = "DX601"
     ambiguous = False      # True when a write may or may not have reached HubSpot
+    detail: str | None = None   # the method and address of the call: shown only with --debug, never logged
 
 
 def scopes_from_error(body: Any, action: str) -> list[str]:
@@ -90,29 +92,30 @@ class HubSpotCRM(CRM):
         """One request, with a timeout and retries (see dexraflow/http.py). `repeatable` is
         False for a call that creates something: it is then retried only when HubSpot
         clearly did not act on it."""
-        where = f"{method} {url.split('?')[0]}"
+        # The message never holds the request address: its path can carry a record id.
+        where, host = f"{method} {url.split('?')[0]}", urlsplit(url).netloc or "api.hubapi.com"
         try:
             r = http.send(lambda: self._s.request(method, url, timeout=self._timeout, **kw), repeatable=repeatable)
         except http.Unreachable as e:
-            err = HubSpotError(f"HubSpot could not be reached: {e.reason} ({where})")
-            err.code, err.ambiguous = "DX501", e.ambiguous
+            err = HubSpotError(f"Could not reach HubSpot at {host} ({e.reason})")
+            err.code, err.ambiguous, err.detail = "DX501", e.ambiguous, where
             raise err from e
         self.server_date = (getattr(r, "headers", None) or {}).get("Date") or self.server_date
         if r.status_code >= 400:
             status = r.status_code
             if status == 429:
-                err = HubSpotError(f"HubSpot is limiting requests and kept doing so after {http.ATTEMPTS} tries ({where} -> HTTP 429)")
+                err = HubSpotError(f"HubSpot at {host} is limiting requests and kept doing so after {http.ATTEMPTS} tries")
                 err.code = "DX401"
             elif status >= 500:
-                err = HubSpotError(f"HubSpot had a temporary failure ({where} -> HTTP {status})")
+                err = HubSpotError(f"HubSpot at {host} had a temporary failure (HTTP {status})")
                 err.code, err.ambiguous = "DX501", not repeatable
             elif status == 401:
-                err = HubSpotError(f"HubSpot rejected the access token ({where} -> HTTP 401)")
+                err = HubSpotError("HubSpot rejected the access token (HTTP 401)")
                 err.code = "DX201"
             else:
-                err = HubSpotError(f"{where} -> HTTP {status}")
+                err = HubSpotError(f"HubSpot answered HTTP {status} to a {method} request")
                 err.code = "DX301" if status == 403 else "DX601"
-            err.status = status
+            err.status, err.detail = status, where
             try:
                 err.body = r.json()
             except ValueError:

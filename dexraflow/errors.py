@@ -93,6 +93,9 @@ _PATTERNS = [
     (re.compile(r"(?i)((?:token|tokenkey|secret|api[_-]?key|password|authorization)[\"']?\s*[:=]\s*[\"']?)[^\s\"',}&]{6,}"), r"\1***"),
 ]
 _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,24}")
+_URL = re.compile(r"(https?://[A-Za-z0-9.-]+(?::\d+)?)(/[^\s\"'<>)\]]*)?")
+_HOST = re.compile(r"host='([A-Za-z0-9.-]+)'")
+SERVICES = {"api.hubapi.com": "HubSpot", "hooks.slack.com": "Slack", "api.anthropic.com": "the AI provider"}
 
 
 def secret_values() -> list[str]:
@@ -101,14 +104,40 @@ def secret_values() -> list[str]:
     return sorted(set(found), key=len, reverse=True)
 
 
-def mask(text: object, emails: bool = False) -> str:
-    """`text` with every key, token and webhook address replaced by ***."""
+def mask(text: object, emails: bool = False, paths: bool = False) -> str:
+    """`text` with every key, token and webhook address replaced by ***.
+
+    `emails` also removes email addresses. `paths` cuts every web address down to its
+    server, so a record id inside a request address (/contacts/12345) cannot get through.
+    The log file and the bug report use both.
+    """
     out = str(text)
     for value in secret_values():
         out = out.replace(value, "***")
     for pattern, repl in _PATTERNS:
         out = pattern.sub(repl, out)
+    if paths:
+        out = _URL.sub(lambda m: m.group(1) + ("/..." if m.group(2) and m.group(2) != "/" else m.group(2) or ""), out)
     return _EMAIL.sub("<email>", out) if emails else out
+
+
+def host_of(exc: BaseException) -> str:
+    """The server an outside call was going to, from the exception, or "" when it does not say."""
+    url = str(getattr(getattr(exc, "request", None), "url", "") or "")
+    found = _URL.search(url) or _URL.search(str(exc))
+    if found:
+        return found.group(1).split("://", 1)[1].split(":")[0]
+    named = _HOST.search(str(exc))
+    return named.group(1) if named else ""
+
+
+def could_not_reach(exc: BaseException) -> str:
+    """One plain sentence for a call that got no answer. The library's own text is left out."""
+    host = host_of(exc)
+    who = f"{SERVICES[host]} at {host}" if host in SERVICES else f"the service at {host}" if host else "the service"
+    names = {c.__name__ for c in type(exc).__mro__}
+    why = " in time: no answer came back" if names & {"Timeout", "ReadTimeout", "ConnectTimeout", "TimeoutError"} else ""
+    return f"Could not reach {who}{why}"
 
 
 # -- explaining --------------------------------------------------------------------------
@@ -171,7 +200,10 @@ def code_of(exc: BaseException) -> str:
 def explain(exc: BaseException) -> Explained:
     code = code_of(exc)
     kind, title, cause, fix = CATALOG[code]
-    what = mask(str(exc)).strip() or title
+    ours = type(exc).__module__.startswith("dexraflow")
+    # An error from a library (requests, urllib3, sockets) is said in our own words; its raw
+    # text is shown only with --debug.
+    what = could_not_reach(exc) if code == "DX501" and not ours else mask(str(exc)).strip() or title
     if code == "DX901":
         what = f"{title} ({type(exc).__name__}: {what})" if what != title else title
     return Explained(code, kind, what if what.endswith((".", "!", "?")) else what + ".",
@@ -183,7 +215,8 @@ def render(exc: BaseException, debug: bool = False) -> str:
     text = explain(exc).text()
     if debug:
         trace = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
-        text += "\n\n--debug:\n" + mask(trace)
+        detail = getattr(exc, "detail", None) or getattr(exc.__cause__, "detail", None)
+        text += "\n\n--debug:\n" + (f"Request: {mask(detail)}\n" if detail else "") + mask(trace)
     else:
         text += "\n  Run the command again with --debug to see the technical details."
     return text

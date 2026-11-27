@@ -96,6 +96,26 @@ def test_hubspot_errors_carry_a_code_and_say_whether_a_write_may_have_happened(w
     with pytest.raises(HubSpotError) as e:
         HubSpotCRM("made-up-token", "424242", session=FakeHTTP([limited] * 4)).owners()
     assert e.value.code == "DX401" and not e.value.ambiguous and "made-up-token" not in str(e.value)
+    assert str(e.value) == "HubSpot at api.hubapi.com is limiting requests and kept doing so after 4 tries"
+
+
+def test_a_hubspot_error_message_never_holds_a_record_id(waits):
+    class Down:
+        headers = {}
+
+        def request(self, method, url, **kw):
+            raise requests.ConnectionError(f"HTTPSConnectionPool(host='api.hubapi.com', port=443): Max retries exceeded with url: {url}")
+    with pytest.raises(HubSpotError) as e:
+        HubSpotCRM("made-up-token", "424242", session=Down()).contact_by_id("555001")
+    assert str(e.value) == "Could not reach HubSpot at api.hubapi.com (the connection failed)" and e.value.code == "DX501"
+    assert e.value.detail == "GET https://api.hubapi.com/crm/v3/objects/contacts/555001"              # kept for --debug only
+    from dexraflow import errors
+    assert "555001" not in errors.render(e.value) and "HTTPSConnectionPool" not in errors.render(e.value)
+    assert "Request: GET https://api.hubapi.com/crm/v3/objects/contacts/555001" in errors.render(e.value, debug=True)
+    bad = FakeHTTP([{"request": {}, "response": {"status": 400}}])
+    with pytest.raises(HubSpotError) as e:
+        HubSpotCRM("made-up-token", "424242", session=bad).contact_by_id("555001")
+    assert str(e.value) == "HubSpot answered HTTP 400 to a GET request" and "555001" in e.value.detail
     with pytest.raises(HubSpotError) as e:
         HubSpotCRM("made-up-token", "424242", session=FakeHTTP([{"request": {}, "response": {"status": 401}}])).owners()
     assert e.value.code == "DX201"
