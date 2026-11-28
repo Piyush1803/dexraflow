@@ -6,6 +6,7 @@
   dexraflow apply <id>           do a suggested (or blocked) action
   dexraflow undo <id>            put back the previous owner
   dexraflow scorecard            what happened over the last days
+  dexraflow audit [--days 90]    look back: what was lost before Dexraflow (read-only)
   dexraflow suggest              rule changes proposed from your history (no AI)
   dexraflow ask "<request>"      change the rules in plain words
   dexraflow connector list       connectors and their status
@@ -35,7 +36,7 @@ from . import ask as asklib
 from . import errors, logs
 from . import rules_schema as schema
 from . import rulesfile
-from .config import load_rules, rules_path
+from .config import db_path, load_rules, rules_path
 from .crm import get_crm
 from .engine import ActionError, Context, Engine
 from .lock import RunLock
@@ -68,6 +69,9 @@ def cmd_run(engine: Engine, dry_run: bool, out: Out = print) -> int:
     for w in report["would"]:
         why = "dry run" if dry_run and w["mode"] != "off" else "this rule is off"
         out(f"  would {w['action'].replace('_', ' ')} for {w['email']}: {w['reason']} ({why})")
+    if report.get("backfilled"):
+        out(f"  left alone: {report['backfilled']} older request(s) recorded by the look-back audit. "
+            "They are in the audit report, and Dexraflow does not act on them.")
     if not report["acted"] and not report["would"]:
         out("  Nothing is stuck.")
     if report.get("resent"):
@@ -98,6 +102,62 @@ def cmd_action(engine: Engine, verb: str, action_id: str, out: Out = print, forc
         return 1
     out(f"Action {row['id']} is now '{row['status']}': {engine.describe(row)}")
     return 0 if row["status"] in ("applied", "undone", "skipped") else 1
+
+
+# ---------------------------------------------------------------- audit
+def audit_files() -> tuple[Path, Path]:
+    """(marker written once an audit has run or been offered, state file of a running audit)."""
+    base = str(db_path())
+    return Path(base + ".audit"), Path(base + ".audit-state.json")
+
+
+def cmd_audit(crm: Any, sources: list, storage: Storage, rules: dict, *, days: int = 90, html: str | None = None,
+              csv: str | None = None, summary: bool = False, fresh: bool = False, exclude_domain: list[str] | None = None,
+              deal_rate: str | None = None, deal_value: float | None = None, save: bool = True,
+              state_path: Path | None = None, out: Out = print) -> int:
+    from . import audit, audit_report
+    try:
+        rate = audit.parse_rate(deal_rate)
+        audit.value_estimate({"totals": {"trace": {"lost": 0}}}, rate, deal_value)      # refuse a half-given estimate before reading
+        out("Look-back audit, read-only: nothing is created, changed or sent, and nothing leaves this machine.")
+        result = audit.run_audit(crm, sources, storage, rules, days=days, state_path=state_path, fresh=fresh,
+                                 extra_domains=exclude_domain, save=save, progress=out)
+        estimate = audit.value_estimate(result, rate, deal_value)
+    except audit.AuditError as e:
+        out(f"dexraflow: {e}")
+        return 1
+    out("")
+    out(audit_report.render(result, estimate, names=not summary))
+    if html:
+        audit_report.write_html(result, html, estimate)
+        out(f"\nWrote {html}. It contains contact data: keep it on your machine.")
+    if csv:
+        n = audit_report.write_csv(result, csv)
+        out(f"{'' if html else chr(10)}Wrote {csv} with {n} request(s) to follow up. It contains contact data: keep it on your machine.")
+    return 0
+
+
+def offer_audit(engine: Engine | Callable[[], Engine], ask: Callable[[str], str] = input, interactive: bool | None = None, out: Out = print) -> None:
+    """Once, on the first run of a new install: offer the look-back audit."""
+    marker, state = audit_files()
+    if marker.exists():
+        return
+    marker.write_text(utcnow().isoformat() + "\n", encoding="utf-8")
+    if interactive is None:
+        interactive = sys.stdin.isatty() and sys.stdout.isatty()
+    if not interactive:
+        out("Tip: `dexraflow audit` looks back over the last 90 days and shows what was lost. It is read-only.")
+        return
+    try:
+        answer = ask("Look back over the last 90 days? Read-only. [y/N] ")
+    except EOFError:
+        answer = ""
+    if answer.strip().lower() in ("y", "yes"):
+        engine = engine() if callable(engine) else engine
+        cmd_audit(engine.ctx.crm, engine.sources, engine.ctx.storage, engine.ctx.rules, state_path=state, out=out)
+        out("")
+    else:
+        out("Skipped. You can run it any time with: dexraflow audit")
 
 
 # ---------------------------------------------------------------- suggest
@@ -212,6 +272,7 @@ def start_run(dry_run: bool, out: Out = print) -> int:
         for text in found:
             out(f"  - {text}")
     engine = build_engine()
+    offer_audit(engine, out=out)             # once, on a new install, after the setup checks pass
     if dry_run:
         return cmd_run(engine, True, out)
     with RunLock(engine.ctx.storage.lock_path()):
@@ -241,6 +302,16 @@ def _parser() -> argparse.ArgumentParser:
     s = add("scorecard", "what happened over the last days")
     s.add_argument("--days", type=int, default=7)
     s.add_argument("--json", action="store_true")
+    au = add("audit", "look back: what was lost before Dexraflow was installed (read-only)")
+    au.add_argument("--days", type=int, default=90, help="how far back to look, 7 to 365 (default 90)")
+    au.add_argument("--html", metavar="FILE", help="write a one-page report (contains contact data)")
+    au.add_argument("--csv", metavar="FILE", help="write the requests worth following up now (contains contact data)")
+    au.add_argument("--summary", action="store_true", help="totals only: no names, emails or record ids")
+    au.add_argument("--exclude-domain", action="append", default=[], metavar="DOMAIN", help="your own domain; may be given more than once")
+    au.add_argument("--deal-rate", metavar="RATE", help="your lead-to-deal rate, e.g. 0.2 or 20%% (for an estimate)")
+    au.add_argument("--deal-value", type=float, metavar="AMOUNT", help="your average deal value (for an estimate)")
+    au.add_argument("--fresh", action="store_true", help="start again instead of continuing an interrupted audit")
+    au.add_argument("--no-save", action="store_true", help="do not store the audited requests as history")
     add("suggest", "rule changes proposed from your history").add_argument("args", nargs="*")
     add("ask", "change the rules in plain words").add_argument("words", nargs="*")
     k = add("connector", "list connectors, scaffold a new one, or check one against its contract")
@@ -267,7 +338,13 @@ def _dispatch(a: argparse.Namespace) -> int:
         return run_demo()
     if a.command == "doctor":
         from . import doctor
-        return doctor.run(send_test=a.send_test)
+        code = doctor.run(send_test=a.send_test)
+        if code == 0 and not audit_files()[0].exists():
+            if sys.stdin.isatty() and sys.stdout.isatty():
+                offer_audit(build_engine, interactive=True)      # once; the engine is built only on a yes
+            else:                            # doctor stays read-only: no marker file is written here
+                print("Next: `dexraflow audit` looks back over the last 90 days and shows what was lost. It is read-only.")
+        return code
     if a.command == "report-bug":
         from . import bugreport
         return bugreport.run()
@@ -296,6 +373,18 @@ def _dispatch(a: argparse.Namespace) -> int:
     if a.command in ("suggest", "ask") and not path.exists():
         print(f"{path} was not found. Copy rules.yaml from the repository first.")
         return 1
+    if a.command == "audit":
+        rules = load_rules(path)            # no notifier is built: the audit never sends anything
+        marker, state = audit_files()
+        storage = open_storage()
+        with RunLock(storage.lock_path()):   # the audit stores history, so it does not overlap with a run
+            code = cmd_audit(get_crm(os.environ.get("DEXRAFLOW_CRM") or "hubspot"), get_sources(rules.get("sources") or []),
+                             storage, rules, days=a.days, html=a.html, csv=a.csv, summary=a.summary, fresh=a.fresh,
+                             exclude_domain=a.exclude_domain, deal_rate=a.deal_rate, deal_value=a.deal_value,
+                             save=not a.no_save, state_path=state)
+        if code == 0:
+            marker.write_text(utcnow().isoformat() + "\n", encoding="utf-8")
+        return code
     if a.command == "run":
         return start_run(a.dry_run)
     engine = build_engine()

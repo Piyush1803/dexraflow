@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 import requests
 
 from .. import http
-from ..capabilities import CRM_ALL
+from ..capabilities import CRM_ALL, READ_DEALS
 from ..config import allowed_write_accounts
 from ..util import parse_ts
 from .base import CRM, CRMError, MissingScope, WriteRefused
@@ -29,7 +29,10 @@ CONTACT_PROPERTIES = ["email", "firstname", "lastname", "createdate", "hubspot_o
 # Scopes per call, from HubSpot's API reference.
 SCOPES = {"set_owner": ["crm.objects.contacts.write"], "create_contact": ["crm.objects.contacts.write"],
           "create_task": ["crm.objects.contacts.write"], "read_emails": ["sales-email-read"],
-          "read_calls": ["crm.objects.contacts.read"], "read_meetings": ["crm.objects.contacts.read"]}
+          "read_calls": ["crm.objects.contacts.read"], "read_meetings": ["crm.objects.contacts.read"],
+          "read_deals": ["crm.objects.deals.read"]}
+BATCH = 100             # HubSpot: "batch operations are limited to 100 records at a time"
+ASSOCIATION_INPUTS = 1000   # HubSpot: at most 1,000 ids in one associations batch read
 TASK_TO_CONTACT = 204   # HubSpot association type "Task to contact"
 
 
@@ -63,7 +66,7 @@ def scopes_from_error(body: Any, action: str) -> list[str]:
 class HubSpotCRM(CRM):
     name = "hubspot"
     status = "official"
-    capabilities = CRM_ALL
+    capabilities = CRM_ALL | {READ_DEALS}     # deals are read only by the look-back audit, and are optional
     env_vars = ("HUBSPOT_ACCESS_TOKEN", "HUBSPOT_PORTAL_ID", "ALLOWED_WRITE_PORTALS", "HUBSPOT_APP_DOMAIN")
 
     def __init__(self, token: str, portal_id: str, allowed_writes: set[str] | None = None,
@@ -212,6 +215,76 @@ class HubSpotCRM(CRM):
                 if ts and ts > after and (best is None or ts < best["at"]):
                     best = {"at": ts, "kind": kind[:-1]}
         return best
+
+    # -- bulk reads, used by the look-back audit ---------------------------------
+    def _batch_read(self, kind: str, ids: list[str], properties: list[str], id_property: str | None = None) -> list[dict]:
+        out: list[dict] = []
+        for i in range(0, len(ids), BATCH):
+            body: dict[str, Any] = {"inputs": [{"id": x} for x in ids[i:i + BATCH]], "properties": properties}
+            if id_property:
+                body["idProperty"] = id_property
+            out += self._call("POST", f"{API}/crm/v3/objects/{kind}/batch/read", json=body).get("results", [])
+        return out
+
+    def _associated(self, to: str, contact_ids: list[str]) -> dict[str, list[str]]:
+        """{contact id: [ids of the linked `to` objects]}, following each contact's own paging."""
+        out: dict[str, list[str]] = {}
+        pending: list[dict] = [{"id": str(c)} for c in contact_ids]
+        while pending:
+            chunk, pending = pending[:ASSOCIATION_INPUTS], pending[ASSOCIATION_INPUTS:]
+            j = self._call("POST", f"{API}/crm/v4/associations/contacts/{to}/batch/read", json={"inputs": chunk})
+            for r in j.get("results", []):
+                cid = str((r.get("from") or {}).get("id"))
+                out.setdefault(cid, []).extend(str(t["toObjectId"]) for t in r.get("to", []) if t.get("toObjectId") is not None)
+                more = ((r.get("paging") or {}).get("next") or {}).get("after")
+                if more:
+                    pending.append({"id": cid, "after": more})
+        return out
+
+    def contacts_by_emails(self, emails: list[str]) -> dict[str, dict]:
+        wanted = sorted({e.strip().lower() for e in emails if e and e.strip()})
+        found = (self._contact(c) for c in self._batch_read("contacts", wanted, CONTACT_PROPERTIES, id_property="email"))
+        return {c["email"]: c for c in found if c["email"]}
+
+    def first_replies(self, wanted: list[tuple[str, datetime]]) -> dict[str, dict]:
+        after = {str(cid): when for cid, when in wanted}
+        best: dict[str, dict] = {}
+        for kind in ("emails", "calls", "meetings"):
+            try:
+                linked = self._associated(kind, list(after))
+                ids = sorted({i for linked_ids in linked.values() for i in linked_ids})
+                rows = {str(o.get("id")): o.get("properties") or {}
+                        for o in self._batch_read(kind, ids, ["hs_timestamp", "hs_createdate", "hs_email_direction"])}
+            except HubSpotError as e:
+                if e.status != 403:
+                    raise
+                self.scope_gaps.update(scopes_from_error(e.body, f"read_{kind}"))
+                continue
+            for cid, linked_ids in linked.items():
+                for oid in linked_ids:
+                    p = rows.get(oid) or {}
+                    if kind == "emails" and (p.get("hs_email_direction") or "").upper() == "INCOMING_EMAIL":
+                        continue                 # a message from the lead is not a reply
+                    ts = parse_ts(p.get("hs_timestamp")) or parse_ts(p.get("hs_createdate"))
+                    if ts and cid in after and ts > after[cid] and (cid not in best or ts < best[cid]["at"]):
+                        best[cid] = {"at": ts, "kind": kind[:-1]}
+        return best
+
+    def deals_for(self, contact_ids: list[str]) -> dict[str, list[dict]]:
+        try:
+            linked = self._associated("deals", [str(c) for c in contact_ids])
+            ids = sorted({i for linked_ids in linked.values() for i in linked_ids})
+            rows = {str(o.get("id")): o.get("properties") or {}
+                    for o in self._batch_read("deals", ids, ["createdate", "dealstage", "hs_is_closed_won"])}
+        except HubSpotError as e:
+            if e.status == 403:
+                raise MissingScope("read_deals", scopes_from_error(e.body, "read_deals")) from e
+            raise
+        won = {"true": True, "false": False}
+        return {cid: [{"id": oid, "created_at": parse_ts((rows.get(oid) or {}).get("createdate")),
+                       "stage": (rows.get(oid) or {}).get("dealstage") or "",
+                       "won": won.get(str((rows.get(oid) or {}).get("hs_is_closed_won")).lower())} for oid in linked_ids]
+                for cid, linked_ids in linked.items() if linked_ids}
 
     def record_url(self, contact_id: str) -> str | None:
         return f"https://{self._domain}/contacts/{self.account_id}/record/0-1/{contact_id}"

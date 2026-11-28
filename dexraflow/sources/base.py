@@ -40,3 +40,17 @@ class LeadSource(Connector, ABC):
                 retry on a rate limit (HTTP 429) instead of failing at once.
         Writes: no. A source never changes anything.
         """
+
+    # -- optional: lets a long read be shown and resumed piece by piece -------------
+    def parts(self, ctx: Any) -> list[str]:
+        """The pieces this source reads separately, e.g. one per form. Default: one piece."""
+        return [self.name]
+
+    def part_label(self, part: str) -> str:
+        """How one piece is named in reports, e.g. the form's name."""
+        return self.name if part == self.name else f"{self.name} {part}"
+
+    def fetch_part(self, part: str, since: datetime, until: datetime, ctx: Any) -> list[dict]:
+        """Submissions for one piece from `parts()`. Same rules as `fetch`. Submissions may
+        carry a `form` key: the label the look-back audit groups by."""
+        return self.fetch(since, until, ctx)

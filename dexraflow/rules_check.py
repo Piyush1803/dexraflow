@@ -17,7 +17,8 @@ MINUTES = {"form_to_contact_minutes": 240, "grace_minutes_no_owner": 1440, "repl
            "escalate_after_minutes": 2880}
 OWNER_FIELDS = ("fallback_owner_id", "weekend_owner_id", "after_hours_owner_id")
 FIELDS = ("timezone", "lookback_days", *MINUTES, *OWNER_FIELDS, "rotation_owner_ids", "business_hours_start",
-          "business_hours_end", "manager_slack_mention", "sources", "hubspot_form_ids", "actions")
+          "business_hours_end", "manager_slack_mention", "sources", "hubspot_form_ids", "audit", "actions")
+AUDIT_FIELDS = ("internal_domains", "exclude_emails", "late_owner_hours")
 
 
 @dataclass
@@ -43,9 +44,9 @@ def _lines(text: str) -> dict[str, int]:
         return out
     for key, value in root.value:
         out[str(key.value)] = key.start_mark.line + 1
-        if key.value == "actions" and isinstance(value, yaml.MappingNode):
+        if key.value in ("actions", "audit") and isinstance(value, yaml.MappingNode):
             for k, _ in value.value:
-                out[f"actions.{k.value}"] = k.start_mark.line + 1
+                out[f"{key.value}.{k.value}"] = k.start_mark.line + 1
     return out
 
 
@@ -114,6 +115,17 @@ def problems(text: str, actions: list[str] | None = None, sources: list[str] | N
                     bad(field, f"`{name}` is not a lead source.{_did_you_mean(name, sources)} Available: {', '.join(sorted(sources))}")
     if "manager_slack_mention" in data and data["manager_slack_mention"] is not None and not isinstance(data["manager_slack_mention"], str):
         bad("manager_slack_mention", 'must be text, for example "<@U0123ABCD>"')
+    au = data.get("audit")
+    if au is not None and not isinstance(au, dict):
+        bad("audit", "must be a list of settings indented under `audit:`")
+    for name, v in (au or {}).items() if isinstance(au, dict) else []:
+        if name not in AUDIT_FIELDS:
+            bad(f"audit.{name}", f"this is not an audit setting Dexraflow knows.{_did_you_mean(name, list(AUDIT_FIELDS))}")
+        elif name == "late_owner_hours":
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 < v <= 720:
+                bad("audit.late_owner_hours", f"must be a number of hours above 0 and at most 720, not {v!r}")
+        elif v is not None and (not isinstance(v, list) or any(not isinstance(x, str) for x in v)):
+            bad(f"audit.{name}", f"must be a list of text values, for example [yourcompany.com], not {v!r}")
     acts = data.get("actions")
     if acts is not None and not isinstance(acts, dict):
         bad("actions", "must be a list of `action: mode` lines, indented under `actions:`")

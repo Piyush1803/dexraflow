@@ -206,7 +206,7 @@ class Engine:
         now = now or utcnow()
         self.ctx.storage.check()             # storage must work before anything is read or changed
         report: dict[str, Any] = {"leads": [], "acted": [], "would": [], "skipped": [], "skipped_items": [],
-                                  "attention": [], "resent": 0}
+                                  "attention": [], "resent": 0, "backfilled": 0}
         if not dry_run:
             report["resent"] = self.resend()
         leads = report["leads"] = build_leads(self.ctx, self.sources, now, report["skipped_items"])
@@ -223,6 +223,9 @@ class Engine:
             else:
                 usable.append(check)
         for lead in leads:
+            if self._backfilled(lead):     # found by the look-back audit: reported there, never acted on
+                report["backfilled"] += 1
+                continue
             try:
                 for check in usable:
                     reason = check.due(lead, self.ctx.rules, now)
@@ -233,6 +236,13 @@ class Engine:
         if report["skipped_items"] and not dry_run:
             self._tell_skipped(report["skipped_items"])
         return report
+
+    def _backfilled(self, lead: dict) -> bool:
+        """True for a request the look-back audit recorded: one that arrived before the audit
+        ran. A later request from the same person is a new request and is followed as usual."""
+        stored = self.ctx.storage.get_lead(lead["lead_key"]) or {}
+        cutoff = parse_ts(stored.get("backfilled_at")) if stored.get("backfilled") else None
+        return bool(cutoff and lead.get("started_at") and lead["started_at"] <= cutoff)
 
     def resend(self) -> int:
         """Deliver messages an earlier run could not send. Stops at the first one that fails again."""
