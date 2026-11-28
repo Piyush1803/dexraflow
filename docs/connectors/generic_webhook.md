@@ -28,6 +28,17 @@ with this shape:
 milliseconds. A row with no email or no readable time is skipped. Paging follows
 `next_cursor` until it is empty.
 
+## What it supports and what it does not
+
+| Feature | Supported |
+|---|---|
+| Read submissions from one JSON address, with cursor paging | Yes |
+| Times as ISO 8601 text or Unix seconds or milliseconds | Yes |
+| Retry on a rate limit or a temporary failure, with a 30 second timeout | Yes |
+| More than one address | No |
+| Any answer shape other than the one above | No |
+| Writing anything | No. A source never writes. |
+
 ## Permissions it needs
 
 | Use | Permission |

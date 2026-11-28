@@ -1,0 +1,195 @@
+# Troubleshooting
+
+Every error Dexraflow shows has a code such as `DX201`. Find the code below for the cause
+and the fix. Start with the setup check; it finds most problems before a run does.
+
+```bash
+dexraflow doctor
+```
+
+It is read-only: it creates, changes and sends nothing. `dexraflow doctor --send-test` also
+posts one test message to Slack.
+
+## The ten most likely problems
+
+<a id="dx102"></a>
+### 1. DX102: a required setting is missing
+
+**You see:** `FAIL  Setting HUBSPOT_ACCESS_TOKEN: is not set.`
+
+**Cause:** there is no `.env` file in the folder you run Dexraflow from, or the line is
+missing from it.
+
+**Fix:** copy `.env.example` to `.env`, fill in `HUBSPOT_ACCESS_TOKEN` and
+`HUBSPOT_PORTAL_ID`, and run `dexraflow doctor`. Run Dexraflow from the folder that holds
+`.env`. To try it with no account at all, run `dexraflow demo`.
+
+<a id="dx301"></a>
+### 2. DX301: the HubSpot key lacks a scope
+
+**You see:** `HubSpot scope crm.objects.contacts.write: is not granted`, or an action marked
+`blocked: missing scope`.
+
+**Cause:** the HubSpot app was created without a permission the switched-on features need.
+
+**Fix:** open the app in HubSpot, add the scope named in the message, and save. The scopes
+are listed in the README. Then run `dexraflow doctor`. A blocked action is tried again on
+the next run, or at once with `dexraflow apply <id>`.
+
+<a id="dx201"></a>
+### 3. DX201: HubSpot rejected the key (wrong or expired)
+
+**You see:** `HubSpot rejected the access token`, sometimes with `because it has expired`.
+
+**Cause:** the key was mistyped, rotated or deleted, or it has expired. A rotated key stops
+working after HubSpot's grace period.
+
+**Fix:** copy the current key from the app in HubSpot into `HUBSPOT_ACCESS_TOKEN` in `.env`,
+with no quotes and no spaces around it. Run `dexraflow doctor`. Dexraflow never prints the
+key, so a look at the screen will not tell you which key it used: check the file.
+
+<a id="dx302"></a>
+### 4. DX302: the write guard refused a change
+
+**You see:** an action marked `refused`, or `ALLOWED_WRITE_PORTALS does not list this account`.
+
+**Cause:** this is the safe default. Dexraflow may only change a CRM account whose id is
+listed in `ALLOWED_WRITE_PORTALS`.
+
+**Fix:** when you want Dexraflow to act, add the account id to `ALLOWED_WRITE_PORTALS` in
+`.env`. Leave it empty while you are only reading reports.
+
+<a id="dx203"></a>
+### 5. DX203: Slack rejected the webhook (revoked)
+
+**You see:** `Slack rejected the webhook (HTTP 404)` from `dexraflow doctor --send-test`, or
+messages stop arriving.
+
+**Cause:** the incoming webhook was revoked, the Slack app was removed, or the channel was
+deleted or archived.
+
+**Fix:** create a new incoming webhook in Slack and put its address in `SLACK_WEBHOOK_URL`.
+Nothing is lost: CRM actions keep running while Slack is down, and each message that could
+not be sent is kept and sent at the start of the next run.
+
+<a id="dx401"></a>
+### 6. DX401: a service is limiting requests
+
+**You see:** `HubSpot is limiting requests`, and at the end of a run `Skipped 3 item(s)`.
+
+**Cause:** too many requests in a short time, from Dexraflow or from other tools that use
+the same HubSpot account. Dexraflow waits and tries each call up to four times, for as long
+as the service asks, before it gives up on that item.
+
+**Fix:** usually nothing. Skipped items are picked up on the next run and nothing is left
+half-changed. A run that skipped items ends with exit code 3, so a schedule can tell it
+from a clean run. If it happens on every run, run less often or lower `lookback_days` in
+`rules.yaml`.
+
+<a id="dx101"></a>
+### 7. DX101: the rules file is not valid
+
+**You see:** `rules.yaml, line 12, field reply_window_minutes: must be a whole number of
+minutes from 0 to 1440, not 'soon'`.
+
+**Cause:** a value has a typing mistake or the wrong type, a setting name is misspelled, or
+a line is indented wrongly.
+
+**Fix:** open `rules.yaml` at that line and fix that field. `dexraflow doctor` lists every
+mistake at once. A mode is one of `auto`, `suggest` or `"off"`. If you changed the file with
+`dexraflow ask` or `dexraflow suggest`, `dexraflow suggest undo` puts the last change back.
+
+<a id="dx104"></a>
+### 8. DX104: time zone confusion
+
+**You see:** leads routed to the weekend or after-hours owner at the wrong time, or
+``WARN  Time zone: `timezone` is not set in the rules file, so UTC is assumed`` from
+`dexraflow doctor`.
+
+**Cause:** weekends and business hours are judged in the `timezone` of `rules.yaml`. They
+are not judged in your computer's zone or in HubSpot's. Without a `timezone` line, UTC is
+assumed.
+
+**Fix:** set `timezone` to your team's zone, by its IANA name: `Europe/Berlin`,
+`America/New_York`, `Asia/Kolkata`. Waiting times (30 minutes without an owner) never
+depend on the time zone. If `dexraflow doctor` warns about the clock instead, turn on
+automatic date and time on the machine.
+
+<a id="dx503"></a>
+### 9. DX503: another run is in progress (locked)
+
+**You see:** `Another run is in progress (started 4 min ago, process 81234). Lock file:
+dexraflow.db.lock`.
+
+**Cause:** a second `dexraflow run` started before the first finished, for example a
+schedule that fires more often than a run takes. Or an earlier run was killed and left its
+lock file behind.
+
+**Fix:** wait for the other run. If none is running, delete the lock file named in the
+message. Dexraflow removes a lock by itself when its process is gone, or after
+`DEXRAFLOW_LOCK_STALE_MINUTES` (default 120).
+
+<a id="dx204"></a>
+### 10. DX204: no AI key is set
+
+**You see:** `` `ask` needs an AI key and none is set. ``
+
+**Cause:** `dexraflow ask` uses an AI model and needs `ANTHROPIC_API_KEY`.
+
+**Fix:** add `ANTHROPIC_API_KEY` to `.env`, and install the optional part with
+`pip install "dexraflow[ai]"`. Everything else works without a key, including
+`dexraflow suggest`.
+
+## Other codes
+
+| Code | Type | What it means | What to do |
+|---|---|---|---|
+| <a id="dx103"></a>DX103 | configuration | A connector, source or notifier name is not known. | `dexraflow connector list` shows the names you can use. Check `DEXRAFLOW_CRM`, `DEXRAFLOW_NOTIFIER` and `sources` in `rules.yaml`. |
+| <a id="dx105"></a>DX105 | configuration | This Python version is too old. | Install Python 3.10 or newer and install Dexraflow again in a new virtual environment. |
+| <a id="dx202"></a>DX202 | credentials | The HubSpot key belongs to another account. | Set `HUBSPOT_PORTAL_ID` to the account the key was created in, or use that account's key. |
+| <a id="dx205"></a>DX205 | credentials | The AI provider rejected the key. | Create a new key and put it in `ANTHROPIC_API_KEY`. |
+| <a id="dx501"></a>DX501 | service unavailable | A service could not be reached, or had a temporary failure. The message names it: `Could not reach HubSpot at api.hubapi.com`. The network library's own text is shown only with `--debug`. | Check the network and the service's status page, then run again. Skipped items are picked up on the next run. |
+| <a id="dx502"></a>DX502 | service unavailable | Storage cannot be read or written. | Check `DEXRAFLOW_DB`, free disk space, and that no other program holds the file. Dexraflow stops before changing the CRM when this happens. |
+| <a id="dx601"></a>DX601 | bad data | A service sent an answer Dexraflow could not use. | The item was skipped. If it repeats, run `dexraflow report-bug` and open an issue. |
+| <a id="dx602"></a>DX602 | bad data | The request could not be carried out as asked. | Check the action id or the value you gave. |
+| <a id="dx901"></a>DX901 | internal | A bug in Dexraflow. | Run the command again with `--debug`, run `dexraflow report-bug`, and open an issue with both. |
+
+## Exit codes
+
+A schedule or a monitor can tell a clean run from one that needs a look.
+
+| Code | Meaning | What to do |
+|---|---|---|
+| 0 | The command did what was asked. | Nothing. |
+| 1 | An error stopped the command, or a setup check failed. Nothing was half-changed. | Read the error code printed with it. |
+| 2 | `dexraflow ask` was run with no AI key. | See [DX204](#dx204). |
+| 3 | A run finished, but skipped one or more items because something outside failed. Everything else was handled. | Usually nothing: the next run picks the skipped items up. If it is 3 every time, read the codes printed at the end of the run. |
+
+## An action that failed or was interrupted
+
+A run prints `action 12 needs a look [failed]` when an action could not be finished. The
+note says what was and was not done.
+
+- **"Nothing was changed in the CRM."** The next run tries again by itself, up to five
+  times. To try now: `dexraflow apply 12`.
+- **"It is not known whether the change reached the CRM."** The request was sent and no
+  answer came back. Look at the record in the CRM. Owner changes and new contacts are
+  checked before they are made, so `dexraflow apply 12` is safe. A reminder task cannot be
+  checked, so Dexraflow will not create it again by itself: if there is no new task on the
+  contact, run `dexraflow apply 12 --force`.
+
+## The log file, --debug and bug reports
+
+- **Log file.** Dexraflow writes `dexraflow.log` in the folder you run it from, and nothing
+  to the screen. The file rotates at 1 MB and three old copies are kept. Keys, webhook
+  addresses and email addresses are masked before a line is written, and every web address
+  is cut down to its server, so no record id from a request reaches the file. Set `DEXRAFLOW_LOG` to
+  another path, or to `off` for no file.
+- **`--debug`.** Add it to any command to see the technical details of an error, including
+  the stack trace. Secrets are still masked.
+- **`dexraflow report-bug`.** Prints versions, your operating system, which features are
+  on, and recent error codes. It holds no keys, no account ids and no lead or contact data,
+  and it sends nothing: you paste it into an issue yourself.
+
+Dexraflow has no telemetry and no crash reporting. Nothing about an error leaves your
+machine unless you paste it somewhere.

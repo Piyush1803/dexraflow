@@ -26,6 +26,8 @@ def get_notifier() -> Notifier:
     if chosen:
         found = available()
         if chosen not in found:
-            raise ValueError(f"unknown notifier '{chosen}'. Available: {', '.join(sorted(found))}")
+            err = ValueError(f"unknown notifier '{chosen}'. Available: {', '.join(sorted(found))}")
+            err.code = "DX103"      # type: ignore[attr-defined]
+            raise err
         return found[chosen]()
     return SlackNotifier() if os.environ.get("SLACK_WEBHOOK_URL") else ConsoleNotifier()

@@ -32,6 +32,10 @@ network calls, and neither may yours.
 | `dexraflow/rules_schema.py`, `rulesfile.py` | Which rule fields may change, and safe edits of `rules.yaml` with undo. |
 | `dexraflow/suggest.py`, `ask.py`, `providers.py` | Suggest (no AI) and ask (AI behind a provider interface). |
 | `dexraflow/cli.py`, `demo.py` | The `dexraflow` command and the built-in demo. |
+| `dexraflow/doctor.py` | The setup check, also run at the start of `dexraflow run`. |
+| `dexraflow/errors.py`, `logs.py`, `bugreport.py` | Error codes and masking, the local log file, and `report-bug`. |
+| `dexraflow/http.py`, `lock.py` | Timeouts and retries for outside calls, and the run lock. |
+| `dexraflow/rules_check.py` | Checks `rules.yaml` and names the line and field of a mistake. |
 | `dexraflow/capabilities.py` | What a connector can declare it supports, and its status. |
 | `dexraflow/connector_kit.py`, `dexraflow/testing/` | The connector kit: scaffold, check, list, the fake HTTP layer and the contract suites. |
 | `tests/connectors/` | Each connector's contract test file and fixtures. |
@@ -90,6 +94,11 @@ Rules for every connector:
 - Model output is validated against the rules schema and never executed.
 - Every default is off. A new action must do nothing until the user turns it on.
 - No telemetry or tracking of any kind.
+- An error a user can see has a code from `dexraflow/errors.py`, with a cause and a next
+  step, and an entry in `TROUBLESHOOTING.md`. A test fails if a code has no entry.
+- Never print or log a secret. Pass text through `errors.mask()` when in doubt, and do not
+  put lead or contact data in a log line.
+- Every outside call goes through `dexraflow/http.py`, so it has a timeout and retries.
 - No secrets, real email addresses or account ids in code, tests, fixtures or docs. Sample
   people have obviously made-up names and `example.com` addresses.
 
@@ -139,7 +148,8 @@ Changes go through pull requests, not direct pushes to `main`.
 1. Open an issue first for anything larger than a small fix, so we can agree on the approach.
 2. Create a branch from `main`, named as above.
 3. Make your change, with tests.
-4. Run `pytest` and `dexraflow demo`.
+4. Run `pytest`, `dexraflow demo` and `dexraflow doctor`. CI runs all three on Linux, macOS
+   and Windows.
 5. Add a `CHANGELOG.md` entry under "Unreleased".
 6. Push and open a pull request. Fill in the template: what changed, why, how it was tested.
 

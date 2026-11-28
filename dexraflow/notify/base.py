@@ -14,6 +14,10 @@ class Notifier(Connector, ABC):
     name = "notifier"
     capabilities = frozenset({SEND_MESSAGE})
 
+    def ready(self) -> bool:
+        """False when this notifier is not set up, so a message it did not send is not kept for later."""
+        return True
+
     @abstractmethod
     def send(self, text: str, card: dict | None = None, to: str | None = None) -> bool:
         """Send one message to a person or a channel.

@@ -1,6 +1,7 @@
 """The `dexraflow` command.
 
   dexraflow demo                 the whole flow on built-in made-up data (no accounts, no keys)
+  dexraflow doctor [--send-test] check the setup: settings, keys, scopes, Slack, storage, clock
   dexraflow run [--dry-run]      follow demo requests and act on the stuck ones
   dexraflow apply <id>           do a suggested (or blocked) action
   dexraflow undo <id>            put back the previous owner
@@ -10,14 +11,19 @@
   dexraflow connector list       connectors and their status
   dexraflow connector new <name> --type crm|source|notifier
   dexraflow connector check <name>
+  dexraflow report-bug           a summary that is safe to paste into an issue
+
+Add --debug to any command to see the technical details of an error (secrets stay masked).
 
 Every action is "off" until rules.yaml turns it on, so `run` only reports at first.
+
+Exit codes: 0 done; 1 an error, or a failed setup check; 2 `ask` has no AI key;
+3 a run finished but skipped items because something outside failed.
 """
 from __future__ import annotations
 
 import argparse
 import json
-import logging
 import os
 import sys
 from datetime import timedelta
@@ -26,11 +32,13 @@ from typing import Any, Callable
 
 from . import __version__
 from . import ask as asklib
+from . import errors, logs
 from . import rules_schema as schema
 from . import rulesfile
-from .config import ConfigError, load_rules, rules_path
-from .crm import CRMError, get_crm
+from .config import load_rules, rules_path
+from .crm import get_crm
 from .engine import ActionError, Context, Engine
+from .lock import RunLock
 from .notify import get_notifier
 from .providers import MissingKey, Provider, ProviderError, get_provider
 from .scorecard import render, weekly
@@ -40,6 +48,7 @@ from .suggest import find_proposals, format_proposal
 from .util import load_dotenv, utcnow
 
 Out = Callable[[str], None]
+EXIT_SKIPPED = 3      # a run finished, but left items out because something outside failed
 
 
 def build_engine() -> Engine:
@@ -61,16 +70,29 @@ def cmd_run(engine: Engine, dry_run: bool, out: Out = print) -> int:
         out(f"  would {w['action'].replace('_', ' ')} for {w['email']}: {w['reason']} ({why})")
     if not report["acted"] and not report["would"]:
         out("  Nothing is stuck.")
+    if report.get("resent"):
+        out(f"  Sent {report['resent']} message(s) that an earlier run could not deliver.")
+    for row in report.get("attention") or []:
+        how = f"dexraflow apply {row['id']}" + ("" if not (row.get("uncertain") or row["status"] == "applying") else " --force (after looking at the record)")
+        out(f"  action {row['id']} needs a look [{row['status']}] {row['email']}: {row.get('note') or 'it was interrupted'} Try again with: {how}")
+    items = report.get("skipped_items") or []
+    if items:
+        out(f"Skipped {len(items)} item(s) because something outside failed. Nothing was half-changed; the next run picks them up:")
+        for i in items:
+            out(f"  {i['kind']} {i['name']}: {i['reason']} [{i['code']}, {i['type']}] See {errors.TROUBLESHOOTING}#{i['code'].lower()}")
     if any(w["mode"] == "off" for w in report["would"]):
         out("Nothing was changed. Turn a rule on in rules.yaml (or with `dexraflow ask`) to let Dexraflow act.")
     elif dry_run:
         out("Dry run: nothing was changed, logged or posted.")
+    if items:
+        out(f"The run finished with skipped items (exit code {EXIT_SKIPPED}).")
+        return EXIT_SKIPPED
     return 0
 
 
-def cmd_action(engine: Engine, verb: str, action_id: str, out: Out = print) -> int:
+def cmd_action(engine: Engine, verb: str, action_id: str, out: Out = print, force: bool = False) -> int:
     try:
-        row = engine.apply(action_id) if verb == "apply" else engine.undo(action_id)
+        row = engine.apply(action_id, force=force) if verb == "apply" else engine.undo(action_id)
     except ActionError as e:
         out(f"Not done: {e}")
         return 1
@@ -118,7 +140,7 @@ def cmd_suggest(argv: list[str], storage: Storage, owners: dict[str, str], path:
     if problems:
         out("Not applied:\n  " + "\n  ".join(problems))
         return 1
-    old = path.read_text()
+    old = path.read_text(encoding="utf-8-sig")
     out(format_proposal(p, owners) + "\n\n" + rulesfile.diff(old, rulesfile.render(old, p["changes"])) + "\n")
     entry = rulesfile.apply(path, p["changes"], by="suggest", summary=p["title"], evidence=p["evidence"])
     out(f"Applied as change {entry['id']}. Undo with: dexraflow suggest undo {entry['id']}")
@@ -144,8 +166,12 @@ def cmd_ask(words: list[str], *, provider_factory: Callable[[], Provider], owner
         result = asklib.interpret(request, provider_factory(), path, owners, scorecard)
     except MissingKey as e:
         out(str(e))
+        out(f"[{e.code}] More: {errors.TROUBLESHOOTING}#{e.code.lower()}")
         return 2
-    except (ProviderError, asklib.AskError) as e:
+    except ProviderError as e:
+        out("Nothing was changed.\n" + errors.explain(e).text())
+        return 1
+    except asklib.AskError as e:
         out(f"Nothing was changed. {e}")
         return 1
     if result.status != "change":
@@ -169,72 +195,135 @@ def cmd_ask(words: list[str], *, provider_factory: Callable[[], Provider], owner
 
 
 # ---------------------------------------------------------------- entry point
-def main(argv: list[str] | None = None) -> int:
+def start_run(dry_run: bool, out: Out = print) -> int:
+    """`dexraflow run`: the setup checks first, then the list of limits, then the run itself."""
+    from . import doctor
+    facts = doctor.examine(ai_probe=None)
+    if facts.failed:
+        for text in doctor.render(facts, only_failures=True):
+            out(text)
+        out("Stopped before reading or changing anything. `dexraflow doctor` shows the full check.")
+        for line in facts.failed:
+            logs.record_error(line.code or "DX901", errors.CATALOG.get(line.code or "DX901")[0], "run")
+        return 1
+    found = doctor.limits(facts)
+    if found:
+        out("Before this run, so you know what will not happen:")
+        for text in found:
+            out(f"  - {text}")
+    engine = build_engine()
+    if dry_run:
+        return cmd_run(engine, True, out)
+    with RunLock(engine.ctx.storage.lock_path()):
+        return cmd_run(engine, False, out)
+
+
+def _parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="dexraflow", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--version", action="version", version=f"dexraflow {__version__}")
+    ap.add_argument("--debug", action="store_true", help="show the technical details of an error (secrets stay masked)")
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--debug", action="store_true", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
     sub = ap.add_subparsers(dest="command", required=True)
-    sub.add_parser("demo", help="run the whole flow on built-in made-up data")
-    r = sub.add_parser("run", help="follow demo requests and act on the stuck ones")
+
+    def add(name: str, text: str) -> argparse.ArgumentParser:
+        return sub.add_parser(name, help=text, parents=[common])
+
+    add("demo", "run the whole flow on built-in made-up data")
+    d = add("doctor", "check the setup; read-only")
+    d.add_argument("--send-test", action="store_true", help="post one test message to Slack")
+    r = add("run", "follow demo requests and act on the stuck ones")
     r.add_argument("--dry-run", action="store_true", help="report only: change, log and post nothing")
-    for verb, text in (("apply", "do a suggested or blocked action"), ("undo", "put back the previous owner")):
-        sub.add_parser(verb, help=text).add_argument("action_id")
-    s = sub.add_parser("scorecard", help="what happened over the last days")
+    ap_apply = add("apply", "do a suggested, blocked or failed action")
+    ap_apply.add_argument("action_id")
+    ap_apply.add_argument("--force", action="store_true", help="retry an action that was interrupted, after checking the record")
+    add("undo", "put back the previous owner").add_argument("action_id")
+    s = add("scorecard", "what happened over the last days")
     s.add_argument("--days", type=int, default=7)
     s.add_argument("--json", action="store_true")
-    sub.add_parser("suggest", help="rule changes proposed from your history").add_argument("args", nargs="*")
-    sub.add_parser("ask", help="change the rules in plain words").add_argument("words", nargs="*")
-    k = sub.add_parser("connector", help="list connectors, scaffold a new one, or check one against its contract")
+    add("suggest", "rule changes proposed from your history").add_argument("args", nargs="*")
+    add("ask", "change the rules in plain words").add_argument("words", nargs="*")
+    k = add("connector", "list connectors, scaffold a new one, or check one against its contract")
     k.add_argument("action", choices=["list", "new", "check"])
     k.add_argument("name", nargs="?")
     k.add_argument("--type", dest="kind", choices=["crm", "source", "notifier"])
-    a = ap.parse_args(argv)
-    logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
-    load_dotenv()
-    try:
-        if a.command == "demo":
-            from .demo import run_demo
-            return run_demo()
-        if a.command == "connector":
-            from . import connector_kit as kit
-            try:
-                if a.action == "list":
-                    return kit.cmd_list()
-                if not a.name:
-                    print(f"Use: dexraflow connector {a.action} <name>" + (" --type crm|source|notifier" if a.action == "new" else ""))
-                    return 1
-                if a.action == "new":
-                    if not a.kind:
-                        print("Say what kind of connector it is: --type crm, --type source or --type notifier")
-                        return 1
-                    return kit.cmd_new(a.name, a.kind)
-                return kit.cmd_check(a.name)
-            except kit.KitError as e:
-                print(f"dexraflow: {e}")
-                return 1
-        path = rules_path()
-        if a.command == "scorecard":
-            data = weekly(open_storage(), load_rules(path), days=a.days)
-            print(json.dumps(data, indent=2, default=str) if a.json else render(data))
-            return 0
-        if a.command == "suggest" and a.args[:1] in (["undo"], ["history"]):
-            return cmd_suggest(a.args, open_storage(), {}, path)
-        if a.command == "ask" and a.words == ["undo"]:
-            return cmd_ask(a.words, provider_factory=get_provider, owners={}, path=path)
-        if a.command in ("suggest", "ask") and not path.exists():
-            print(f"{path} was not found. Copy rules.yaml from the repository first.")
+    add("report-bug", "print a summary that is safe to paste into an issue")
+    return ap
+
+
+def _plain_output() -> None:
+    """A terminal that cannot show a character (an arrow on an old Windows console) gets a
+    `?` instead of a crash."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError, OSError):
+            pass
+
+
+def _dispatch(a: argparse.Namespace) -> int:
+    if a.command == "demo":
+        from .demo import run_demo
+        return run_demo()
+    if a.command == "doctor":
+        from . import doctor
+        return doctor.run(send_test=a.send_test)
+    if a.command == "report-bug":
+        from . import bugreport
+        return bugreport.run()
+    if a.command == "connector":
+        from . import connector_kit as kit
+        if a.action == "list":
+            return kit.cmd_list()
+        if not a.name:
+            print(f"Use: dexraflow connector {a.action} <name>" + (" --type crm|source|notifier" if a.action == "new" else ""))
             return 1
-        engine = build_engine()
-        if a.command == "run":
-            return cmd_run(engine, a.dry_run)
-        if a.command in ("apply", "undo"):
-            return cmd_action(engine, a.command, a.action_id)
-        owners = engine.ctx.owners()
-        if a.command == "suggest":
-            return cmd_suggest(a.args, engine.ctx.storage, owners, path)
-        return cmd_ask(a.words, provider_factory=get_provider, owners=owners, path=path,
-                       scorecard=weekly(engine.ctx.storage, engine.ctx.rules))
-    except (ConfigError, CRMError, ValueError) as e:
-        print(f"dexraflow: {e}")
+        if a.action == "new":
+            if not a.kind:
+                print("Say what kind of connector it is: --type crm, --type source or --type notifier")
+                return 1
+            return kit.cmd_new(a.name, a.kind)
+        return kit.cmd_check(a.name)
+    path = rules_path()
+    if a.command == "scorecard":
+        data = weekly(open_storage(), load_rules(path), days=a.days)
+        print(json.dumps(data, indent=2, default=str) if a.json else render(data))
+        return 0
+    if a.command == "suggest" and a.args[:1] in (["undo"], ["history"]):
+        return cmd_suggest(a.args, open_storage(), {}, path)
+    if a.command == "ask" and a.words == ["undo"]:
+        return cmd_ask(a.words, provider_factory=get_provider, owners={}, path=path)
+    if a.command in ("suggest", "ask") and not path.exists():
+        print(f"{path} was not found. Copy rules.yaml from the repository first.")
+        return 1
+    if a.command == "run":
+        return start_run(a.dry_run)
+    engine = build_engine()
+    if a.command in ("apply", "undo"):
+        with RunLock(engine.ctx.storage.lock_path()):
+            return cmd_action(engine, a.command, a.action_id, force=getattr(a, "force", False))
+    owners = engine.ctx.owners()
+    if a.command == "suggest":
+        return cmd_suggest(a.args, engine.ctx.storage, owners, path)
+    return cmd_ask(a.words, provider_factory=get_provider, owners=owners, path=path,
+                   scorecard=weekly(engine.ctx.storage, engine.ctx.rules))
+
+
+def main(argv: list[str] | None = None) -> int:
+    a = _parser().parse_args(argv)
+    debug = bool(getattr(a, "debug", False)) or os.environ.get("DEXRAFLOW_DEBUG", "").lower() in ("1", "true", "yes")
+    _plain_output()
+    load_dotenv()
+    logs.setup(debug, to_file=a.command not in ("demo", "connector", "report-bug"))
+    try:
+        return _dispatch(a)
+    except KeyboardInterrupt:
+        print("Stopped.")
+        return 130
+    except Exception as e:      # every error leaves as a coded, plain message; the trace only with --debug
+        told = errors.explain(e)
+        logs.record_error(told.code, told.kind, a.command)
+        print(errors.render(e, debug))
         return 1
 
 
