@@ -96,16 +96,17 @@ def _audit_world(now: datetime) -> tuple[MemoryCRM, MemorySource]:
     return crm, source
 
 
-def run_demo(out: Callable[[str], None] = print, now: datetime | None = None) -> int:
+def run_demo(out: Callable[[str], None] = print, now: datetime | None = None, short: bool = False) -> int:
+    """`short` stops after step 3 (report, act, approve and undo): the part the README recording shows."""
     now = now or datetime.now(timezone.utc)
     tmp = Path(tempfile.mkdtemp(prefix="dexraflow-demo-"))
     try:
-        return _demo(out, now, tmp)
+        return _demo(out, now, tmp, short)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def _demo(out: Callable[[str], None], now: datetime, tmp: Path) -> int:
+def _demo(out: Callable[[str], None], now: datetime, tmp: Path, short: bool = False) -> int:
     def step(n: int, title: str) -> None:
         out(f"\n{'=' * 72}\n {n}. {title}\n{'=' * 72}")
 
@@ -147,16 +148,26 @@ def _demo(out: Callable[[str], None], now: datetime, tmp: Path) -> int:
     again = engine().run(now)
     out(f"   Run again: {len(again['acted'])} new actions. Nothing is ever done twice.")
 
+    if short:
+        out("\nThat is the short version. `dexraflow demo` goes on to the scorecard, the suggestions, `ask` and the look-back audit.")
+        return 0
+
     step(4, "The scorecard")
-    out("   " + render(weekly(storage, load_rules(rules_path), now, days=21, describe=e.describe)).replace("\n", "\n   "))
+    card = weekly(storage, load_rules(rules_path), now, days=21, describe=e.describe)
+    live = len(report["leads"])
+    out(f"   The scorecard covers the last 21 days, so it counts more than the {live} requests above: it also includes")
+    out(f"   {card['received'] - live} older sample requests that were already in the history ({card['received'] - live} + {live} = {card['received']}).")
+    out("")
+    out("   " + render(card).replace("\n", "\n   "))
 
     step(5, "Suggest: patterns in the history, found with plain code (no AI)")
     rules = load_rules(rules_path)
     proposals = find_proposals(storage.list_leads(limit=5000), storage.list_actions(limit=5000), rules, OWNERS, rules["timezone"])
     for p in proposals:
         out("   " + format_proposal(p, OWNERS).replace("\n", "\n   "))
-    if proposals:
-        p = proposals[0]
+    ready = [p for p in proposals if p["changes"]]      # one that leaves the owner open needs the user's pick
+    if ready:
+        p = ready[0]
         out(f"\n   $ dexraflow suggest apply {p['id']}")
         old = rules_path.read_text(encoding="utf-8")
         out("   " + rulesfile.diff(old, rulesfile.render(old, p["changes"])).replace("\n", "\n   "))

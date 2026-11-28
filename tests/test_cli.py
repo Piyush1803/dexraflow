@@ -97,3 +97,39 @@ def test_suggest_command_lists_applies_and_undoes(world, monkeypatch):
     assert load_rules(world.rules_path)["weekend_owner_id"] == "33" and rulesfile.history(world.rules_path)[0]["by"] == "suggest"
     assert call("history") == 0 and call("undo") == 0 and load_rules(world.rules_path)["weekend_owner_id"] is None
     assert call("undo") == 1 and call("nonsense") == 1
+
+
+def test_the_demo_explains_the_older_sample_requests_before_the_scorecard():
+    out = []
+    assert run_demo(out.append) == 0
+    text = "\n".join(out)
+    m = re.search(r"it also includes\s+(\d+) older sample requests that were already in the history \((\d+) \+ (\d+) = (\d+)\)", text)
+    assert m, "the demo does not explain the older sample requests"
+    older, older_again, live, total = map(int, m.groups())
+    assert older == older_again and live == 5 and older + live == total and older > 0
+    assert f"Demo requests received        {total}" in text                 # the same total the scorecard shows
+    assert text.index("older sample requests") < text.index("Dexraflow scorecard")
+    assert "Followed 5 demo requests" in text
+    done = int(re.search(r"  total\s+(\d+)", text).group(1))
+    listed = re.search(r"What Dexraflow did.*?\n((?:\s+[a-z ]+\s+\d+\n)+?)\s+total", text, re.S).group(1)
+    assert sum(int(n) for n in re.findall(r"(\d+)\s*$", listed, re.M)) == done   # the list adds up to its total
+    assert re.search(rf"Caught by Dexraflow\s+\d+ requests: {done} actions done", text)
+    assert re.search(r"Reached the CRM\s+\d+ \(100%; 1 created by Dexraflow\)", text)
+    assert "Why Jo Placeholder: answered" in text
+
+
+def test_demo_short_shows_only_the_first_three_steps(capsys):
+    out = []
+    assert run_demo(out.append, short=True) == 0
+    text = "\n".join(out)
+    assert " 1. Every write starts off" in text and " 2. Turn the rules on" in text and " 3. Approve the suggestion" in text
+    for later in (" 4. ", " 5. ", " 6. ", " 7. ", "Look-back audit", "Dexraflow scorecard", "dexraflow suggest apply", "dexraflow ask \""):
+        assert later not in text, later
+    assert out[-1].endswith("`dexraflow demo` goes on to the scorecard, the suggestions, `ask` and the look-back audit.")
+    assert len(out) < 45                                                    # short enough for a recording
+    assert cli.main(["demo", "--short"]) == 0
+    printed = capsys.readouterr().out
+    assert "That is the short version." in printed and "The scorecard" not in printed
+    full = []
+    run_demo(full.append)
+    assert "\n".join(full).startswith(text.rsplit("\n\nThat is the short version", 1)[0][:400])    # the same first steps

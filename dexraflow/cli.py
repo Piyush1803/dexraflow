@@ -1,6 +1,6 @@
 """The `dexraflow` command.
 
-  dexraflow demo                 the whole flow on built-in made-up data (no accounts, no keys)
+  dexraflow demo [--short]       the whole flow on built-in made-up data (no accounts, no keys)
   dexraflow doctor [--send-test] check the setup: settings, keys, scopes, Slack, storage, clock
   dexraflow run [--dry-run]      follow demo requests and act on the stuck ones
   dexraflow apply <id>           do a suggested (or blocked) action
@@ -45,7 +45,7 @@ from .providers import MissingKey, Provider, ProviderError, get_provider
 from .scorecard import render, weekly
 from .sources import get_sources
 from .storage import Storage, open_storage
-from .suggest import find_proposals, format_proposal
+from .suggest import find_proposals, format_proposal, with_owner
 from .util import load_dotenv, utcnow
 
 Out = Callable[[str], None]
@@ -164,7 +164,7 @@ def offer_audit(engine: Engine | Callable[[], Engine], ask: Callable[[str], str]
 def cmd_suggest(argv: list[str], storage: Storage, owners: dict[str, str], path: Path, out: Out = print) -> int:
     command, arg = (argv[0] if argv else "list"), (argv[1] if len(argv) > 1 else None)
     if command not in ("list", "apply", "undo", "history"):
-        out("Use: dexraflow suggest [list | apply <id> | undo [n] | history]")
+        out("Use: dexraflow suggest [list | apply <id> [owner] | undo [n] | history]")
         return 1
     if command == "history":
         entries = rulesfile.history(path)
@@ -195,6 +195,16 @@ def cmd_suggest(argv: list[str], storage: Storage, owners: dict[str, str], path:
     if not p:
         out(f"No proposal with id {arg!r}. Run `dexraflow suggest` to see the current ones.")
         return 1
+    if p.get("pick"):                 # the proposal left the owner open: the user names one
+        wanted = " ".join(argv[2:]).strip()
+        chosen = wanted if wanted in owners else next((oid for oid, n in owners.items() if n.lower() == wanted.lower()), None)
+        if not chosen:
+            out(format_proposal(p, owners) + "\n")
+            out(f"'{wanted}' is not one of your reps." if wanted else "This proposal leaves the rep to you.")
+            out(f"Run: dexraflow suggest apply {p['id']} <owner>, with one of: "
+                + ", ".join(f"{n} ({oid})" for oid, n in sorted(owners.items(), key=lambda kv: kv[1])))
+            return 1
+        p = with_owner(p, chosen)
     known = set(owners) | set(rules.get("rotation_owner_ids") or []) | {rules[k] for k in schema.OWNERS if rules.get(k)}
     problems = schema.validate(p["changes"], rules, known) or schema.risks(rules, schema.apply_changes(rules, p["changes"]), len(known))
     if problems:
@@ -290,7 +300,8 @@ def _parser() -> argparse.ArgumentParser:
     def add(name: str, text: str) -> argparse.ArgumentParser:
         return sub.add_parser(name, help=text, parents=[common])
 
-    add("demo", "run the whole flow on built-in made-up data")
+    demo = add("demo", "run the whole flow on built-in made-up data")
+    demo.add_argument("--short", action="store_true", help="only the first three steps: report, act, approve and undo")
     d = add("doctor", "check the setup; read-only")
     d.add_argument("--send-test", action="store_true", help="post one test message to Slack")
     r = add("run", "follow demo requests and act on the stuck ones")
@@ -335,7 +346,7 @@ def _plain_output() -> None:
 def _dispatch(a: argparse.Namespace) -> int:
     if a.command == "demo":
         from .demo import run_demo
-        return run_demo()
+        return run_demo(short=a.short)
     if a.command == "doctor":
         from . import doctor
         code = doctor.run(send_test=a.send_test)
