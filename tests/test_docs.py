@@ -53,3 +53,32 @@ def test_the_readme_code_blocks_and_folding_sections_close():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert readme.count("```") % 2 == 0, "a code block is not closed"
     assert readme.count("<details>") == readme.count("</details>"), "a folding section is not closed"
+
+
+def _help_commands() -> set[str]:
+    """Every command `dexraflow --help` lists, such as "audit" or "connector new"."""
+    from dexraflow import cli
+    parser = cli._parser()
+    found = set(next(a for a in parser._actions if a.dest == "command").choices)
+    for line in parser.format_help().splitlines():
+        m = re.match(r"\s+dexraflow ((?:[a-z][a-z-]* ?)+)", line)
+        if m:
+            found.add(m.group(1).strip())
+    return found
+
+
+def test_every_command_in_the_help_is_in_the_readme():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    missing = sorted(c for c in _help_commands() if f"dexraflow {c}" not in readme)
+    assert missing == [], f"`dexraflow --help` lists commands the README does not mention: {missing}"
+
+
+def test_planned_things_are_only_named_in_the_planned_section():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    planned = section(readme, "What is planned")
+    assert "hosted version is planned" in planned.lower()
+    for word in ("goal mode", "dashboard", "hosted version", "salesforce"):
+        assert word in planned.lower(), f"the planned section should name {word}"
+    rest = readme.replace(planned, "")
+    found = re.findall(r"goal mode|dashboard|hosted|salesforce", rest, re.I)
+    assert found == [], f"the README names planned things outside 'What is planned': {found}"
