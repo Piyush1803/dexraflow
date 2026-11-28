@@ -133,7 +133,8 @@ def test_choices_and_the_screen():
     for leave in ("quit", "/quit", "q", "exit"):
         assert home.choose(leave) == []
     assert home.choose("run --dry-run") == ["run", "--dry-run"] and home.choose("audit --days 30") == ["audit", "--days", "30"]
-    assert home.choose("0") is None and home.choose("connector list") is None and home.choose('"unclosed') is None
+    assert home.choose("0") is None and home.choose("bogus") is None and home.choose('"unclosed') is None
+    assert home.choose("connector list") == ["connector", "list"] and home.choose("/doctor") == ["doctor"]   # every command, by name
     lines = home.screen("HubSpot connected | writes off | Slack not set")
     assert lines[0] == f"Dexraflow {__version__}" and lines[1] == "HubSpot connected | writes off | Slack not set"
     names = [m[0] for m in home.MENU]

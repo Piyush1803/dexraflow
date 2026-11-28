@@ -120,7 +120,7 @@ def cut(text: str, limit: int) -> str:
 
 
 # ---------------------------------------------------------------- the layouts
-def full(mode: str, columns: int, status: str | None) -> list[str]:
+def full(mode: str, columns: int, status: str | None, hint: str = HINT) -> list[str]:
     """From 80 columns: the plane bar as wide as the terminal (one column short of it, so the
     terminal never wraps a line), then the mark beside the name and the tagline."""
     width = columns - 1
@@ -137,11 +137,11 @@ def full(mode: str, columns: int, status: str | None) -> list[str]:
         body.append(("  " + row + " " * MARK_GAP + w).rstrip())
     lines = [paint(PLANE * width, colours["brand"], mode), "", *body]
     if status is not None:
-        lines += [""] + ["  " + s for s in fit_status(status, width - 2)] + ["  " + cut(HINT, width - 2)]
+        lines += [""] + ["  " + s for s in fit_status(status, width - 2)] + ["  " + cut(hint, width - 2)]
     return lines
 
 
-def compact(mode: str, columns: int, status: str | None) -> list[str]:
+def compact(mode: str, columns: int, status: str | None, hint: str = HINT) -> list[str]:
     """Under 80 columns: one line with the signal dot, the name, the version and the tagline."""
     limit = columns - 1
     colours = theme.palette()
@@ -155,7 +155,7 @@ def compact(mode: str, columns: int, status: str | None) -> list[str]:
                  + paint(f"v{__version__}", colours["ink-muted"], mode) + paint(tail, colours["ink-muted"], mode))
     lines = [first]
     if status is not None:
-        lines += [*fit_status(status, limit), cut(HINT, limit)]
+        lines += [*fit_status(status, limit), cut(hint, limit)]
     return lines
 
 
@@ -168,12 +168,12 @@ def width() -> int:
     return shutil.get_terminal_size((FULL, 24)).columns
 
 
-def lines(status: str | None = None, columns: int | None = None, mode: str | None = None) -> list[str]:
+def lines(status: str | None = None, columns: int | None = None, mode: str | None = None, hint: str = HINT) -> list[str]:
     mode = depth() if mode is None else mode
     columns = columns or width()
     if layout(columns) == "narrow":
-        return compact(mode, columns, status)
-    return full(mode, columns, status)
+        return compact(mode, columns, status, hint)
+    return full(mode, columns, status, hint)
 
 
 # ---------------------------------------------------------------- when to show it

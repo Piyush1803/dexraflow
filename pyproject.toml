@@ -25,7 +25,8 @@ dependencies = [
 
 [project.optional-dependencies]
 ai = ["anthropic>=1.0"]
-dev = ["pytest>=8.0"]
+terminal = ["prompt_toolkit>=3.0.36"]       # the "/" command list of the guided terminal
+dev = ["pytest>=8.0", "prompt_toolkit>=3.0.36"]
 
 [project.urls]
 Homepage = "https://www.dexraflow.com"

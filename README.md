@@ -45,6 +45,7 @@ and one undone.
 - [What works today](#what-works-today)
 - [What is planned](#what-is-planned)
 - [Install and first run](#install-and-first-run)
+  - [The guided terminal](#the-guided-terminal)
 - [Reference](#reference)
 - [Building on Dexraflow](#building-on-dexraflow)
   - [Adding a connector](#adding-a-connector)
@@ -220,7 +221,7 @@ and is tested, but no command runs it yet.
 
 | Capability | Status | Notes |
 |---|---|---|
-| `dexraflow` (home screen) | Works | A menu of the commands, with a status line. Its run is always a dry run. |
+| `dexraflow` (guided terminal) | Works | Type `/` for the command list (needs a terminal and the `terminal` extra); the numbered menu otherwise. Its run is always a dry run. |
 | Setup wizard | Works | Opens from `dexraflow` when there is no `.env`. Never switches writes on. |
 | `dexraflow demo` | Works | Made-up data, no account, no key. `--short` shows the first three steps. |
 | `dexraflow doctor` | Works | Read-only setup check. `--send-test` posts one test message to Slack. |
@@ -269,6 +270,10 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[ai,dev]"
 ```
 
+`.[ai,dev]` brings everything, including prompt_toolkit for the "/" command list. A smaller
+install picks what it needs: `pip install -e ".[terminal]"` for the command list, `".[ai]"` for
+`dexraflow ask`, or no extra for the commands alone.
+
 On macOS, if `dexraflow` then fails with `ModuleNotFoundError`, the virtual environment is
 probably in a folder that iCloud syncs (Desktop or Documents), and iCloud has hidden files in
 it. Run `chflags -R nohidden .venv` in the project folder, or create the virtual environment
@@ -297,6 +302,47 @@ The HubSpot key needs these scopes (from the code's own checks and calls):
 | The audit telling which lost requests later became a deal (optional) | `crm.objects.deals.read` |
 | Writes: create a contact, assign an owner, create a task (only when a rule is on) | `crm.objects.contacts.write` |
 
+### The guided terminal
+
+Run `dexraflow` with nothing after it. In a terminal 60 columns or wider, with colour, the input
+line sits at the bottom:
+
+- type `/` and the list of commands opens; type more to filter it (`/aud` finds `/audit`);
+- up and down move, Enter runs the selected command (or the first match), Tab completes, Esc
+  closes the list;
+- a command that needs more asks for it one question at a time, for example `/undo` asks for
+  the action's id;
+- a command that is not ready here is greyed out with the exact fix beside it, such as
+  `Add HUBSPOT_ACCESS_TOKEN and HUBSPOT_PORTAL_ID to .env`. Choosing it prints the fix and
+  runs nothing;
+- the result prints above the input line, and the input line comes back;
+- the screen follows the window when it is resized; under 60 columns it switches to the
+  numbered menu.
+
+The list needs a terminal and prompt_toolkit (the `terminal` extra). With `--plain`,
+`NO_COLOR`, output to a file or a pipe, under 60 columns, or without prompt_toolkit, the
+numbered menu appears instead: type a number or a command's name. `--plain` works everywhere.
+Every command in the list runs the same command as in the shell, with the same safety: `/run`
+is always a dry run, and nothing is written unless you pick a command that writes and its rule
+and the write guard allow it.
+
+| Command | In the terminal | What it does |
+|---|---|---|
+| `dexraflow demo [--short]` | `/demo` | The whole flow on made-up data. |
+| `dexraflow audit [--days N]` | `/audit` | Look back 90 days at what was lost. |
+| `dexraflow run [--dry-run]` | `/run` | Dry run: what Dexraflow would do now. |
+| `dexraflow scorecard [--days N]` | `/scorecard` | How requests did in the last 7 days. |
+| `dexraflow suggest` | `/suggest` | Rule changes found in your history (no AI). |
+| `dexraflow ask "<request>"` | `/ask` | Change the rules in plain words (AI). |
+| `dexraflow doctor` | `/doctor` | Check the setup. |
+| `dexraflow apply <id>` | `/apply` | Do a suggested or blocked action. |
+| `dexraflow undo <id>` | `/undo` | Put back the previous owner. |
+| `dexraflow connector list` | `/connector list` | The connectors and their status. |
+| `dexraflow connector check <name>` | `/connector check` | Check a connector against its contract. |
+| `dexraflow connector new <name> --type crm|source|notifier` | `/connector new` | Scaffold a new connector. |
+| `dexraflow report-bug` | `/report-bug` | A summary that is safe to paste into an issue. |
+| `dexraflow rules init` | `/rules init` | Write the default rules.yaml to this folder. |
+
 ## Reference
 
 <details>
@@ -304,7 +350,7 @@ The HubSpot key needs these scopes (from the code's own checks and calls):
 
 | Command | Flags | What it does |
 |---|---|---|
-| `dexraflow` | | The home screen; the setup wizard when there is no `.env`. Only in a terminal. |
+| `dexraflow` | | The guided terminal: the "/" command list, or the numbered menu; the setup wizard when there is no `.env`. Only in a terminal. |
 | `dexraflow demo` | `--short` | The whole flow on made-up data, or only its first three steps. |
 | `dexraflow doctor` | `--send-test` | The setup check. Read-only, except one Slack test message with `--send-test`. |
 | `dexraflow run` | `--dry-run` | Follow demo requests and act on the stuck ones. |

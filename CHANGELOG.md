@@ -6,6 +6,17 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The guided terminal has a "/" command list: type "/" and the commands open under the input
+  line, typing filters them, up and down move, Enter runs, Tab completes and Esc closes. A
+  command that needs more asks one question at a time, and one that is not ready here is
+  greyed out with the exact fix beside it. Output prints above the input line. It follows
+  the window when it is resized, and needs a terminal and the new `terminal` extra
+  (prompt_toolkit); otherwise the numbered menu appears as before.
+- One list of commands (`dexraflow/commands.py`) feeds the numbered menu, the "/" list, the
+  help and the README's command table; a test fails if a CLI command is missing from it.
+
 ## [0.3.0] - 2026-11-28
 
 ### Added
