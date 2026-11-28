@@ -91,12 +91,19 @@ def _line(facts: Facts, status: str, name: str, text: str, code: str | None = No
 
 
 # ---------------------------------------------------------------- the checks, in order
-def check_python(f: Facts) -> None:
-    v = sys.version_info
-    if v >= (3, 10):
-        _line(f, PASS, "Python", f"version {v.major}.{v.minor}.{v.micro} is supported.")
+TESTED_PYTHON = ((3, 10), (3, 11), (3, 12))      # the versions CI runs the tests on (.github/workflows/ci.yml)
+
+
+def check_python(f: Facts, version: tuple = tuple(sys.version_info[:3])) -> None:
+    v = ".".join(str(x) for x in version)
+    tested = f"{TESTED_PYTHON[0][0]}.{TESTED_PYTHON[0][1]} to {TESTED_PYTHON[-1][0]}.{TESTED_PYTHON[-1][1]}"
+    if tuple(version[:2]) in TESTED_PYTHON:
+        _line(f, PASS, "Python", f"version {v} is supported (Dexraflow is tested on {tested}).")
+    elif tuple(version[:2]) > TESTED_PYTHON[-1]:
+        _line(f, WARN, "Python", f"version {v} is newer than the versions Dexraflow is tested on ({tested}). It may work.",
+              cause="The tests only run on the versions listed.", fix=f"If something fails, use Python {tested.split(' to ')[-1]}.")
     else:
-        _line(f, FAIL, "Python", f"version {v.major}.{v.minor} is too old.", "DX105")
+        _line(f, FAIL, "Python", f"version {v} is too old; Dexraflow is tested on {tested}.", "DX105")
 
 
 def check_rules_file(f: Facts) -> None:

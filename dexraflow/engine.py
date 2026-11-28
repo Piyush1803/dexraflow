@@ -247,13 +247,15 @@ class Engine:
         """Returns {"leads": [...], "acted": [action rows], "would": [what an off rule or a dry
         run would do], "skipped": [checks the CRM connector cannot support, and why],
         "skipped_items": [sources and leads left out because something outside failed],
-        "attention": [earlier actions that failed or were interrupted], "resent": number of
+        "attention": [earlier actions that failed or were interrupted], "waiting": [requests still due
+        for a check whose action was already handled: done, waiting for approval, or undone by
+        the user; none is acted on again], "resent": number of
         kept messages delivered, "owners_passed_over": {owner id: "deactivated" | "missing"}
         for owners rules.yaml names who cannot be given leads}."""
         now = now or utcnow()
         self.ctx.storage.check()             # storage must work before anything is read or changed
         report: dict[str, Any] = {"leads": [], "acted": [], "would": [], "skipped": [], "skipped_items": [],
-                                  "attention": [], "resent": 0, "backfilled": 0}
+                                  "attention": [], "waiting": [], "resent": 0, "backfilled": 0}
         if not dry_run:
             report["resent"] = self.resend()
         leads = report["leads"] = build_leads(self.ctx, self.sources, now, report["skipped_items"])
@@ -332,6 +334,10 @@ class Engine:
                 report["acted" if row["status"] != "failed" else "attention"].append(row)
             elif existing["status"] in ("failed", APPLYING):
                 report["attention"].append(existing)
+            else:                        # handled before (done, waiting for approval, undone...): never acted on twice
+                report["waiting"].append({"email": lead["email"], "lead_key": lead["lead_key"], "check": check.name,
+                                          "action": check.action, "id": existing["id"], "status": existing["status"],
+                                          "reason": reason, "note": existing.get("note")})
             return
         if mode == "off" or dry_run:
             report["would"].append({"email": lead["email"], "check": check.name, "action": check.action,
@@ -468,10 +474,14 @@ class Engine:
         started = parse_ts(lead.get("started_at"))
         after, before = row.get("after_value") or {}, row.get("before_value") or {}
         owner = None
+        undone = status == "undone"
         if after.get("owner_name"):
-            owner = f"{before.get('owner_name') or 'Nobody'} → {after['owner_name']}" if after.get("owner_id") != before.get("owner_id") else after["owner_name"]
+            old, new = (after, before) if undone else (before, after)       # an undo goes back the other way
+            owner = (f"{old.get('owner_name') or 'Nobody'} → {new.get('owner_name') or 'Nobody'}"
+                     if after.get("owner_id") != before.get("owner_id") else after["owner_name"])
+        waited = elapsed(utcnow() - started) if started and not undone else None   # an undo is not about waiting
         facts = [("Lead", self.ctx.link(row)), ("Owner", owner), ("Why", row["reason"].capitalize()),
-                 ("Waiting since the request", elapsed(utcnow() - started) if started else None), ("Form", lead.get("source"))]
+                 ("Waiting since the request", waited), ("Form", lead.get("source"))]
         text = f"{title}. {sentence}" + (f" {next_step.replace('*', '')}" if next_step else "")
         card = {"title": title, "sentence": sentence, "facts": facts, "next_step": next_step,
                 "footer": f"Dexraflow action {rid} · {row['mode']} mode", "colour": colour}

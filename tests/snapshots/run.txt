@@ -5,17 +5,18 @@ Summary
   Stuck                      3
   Done by this run           2
   Waiting for your approval  1
-  Would do (not done)        1
+  Would do (not done)        0
+  Off in rules.yaml          1
 
 ----------------------------------------
 Worth following up
-  action 3 waits for your approval, no.reply@example.com: Escalated: approval needed to reassign: no logged reply after 2 hours   ->  dexraflow apply 3
+  action 3 waits for your approval, no.reply@example.com: Manager told; reassignment waits for your approval: no logged reply after 2 hours   ->  dexraflow apply 3
 ----------------------------------------
 
 Details
   action 1 [applied] no.owner@example.com: Owner assigned: no owner after 30 minutes
   action 2 [applied] no.reply@example.com: Reminder sent: no logged reply after 60 minutes
-  action 3 [suggested] no.reply@example.com: Escalated: approval needed to reassign: no logged reply after 2 hours
+  action 3 [suggested] no.reply@example.com: Manager told; reassignment waits for your approval: no logged reply after 2 hours
   would create contact for no.contact@example.com: form fill had no contact after 15 minutes (this rule is off)
 The rules that are off changed nothing. Turn a rule on in rules.yaml (or with `dexraflow ask`) to let Dexraflow act.
 

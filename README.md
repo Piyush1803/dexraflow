@@ -119,7 +119,8 @@ Nothing is written to HubSpot unless the action's rule is on **and** the HubSpot
 listed in `ALLOWED_WRITE_PORTALS` in `.env` (the write guard). The guard also checks that the
 key belongs to that account. `dexraflow undo <id>` puts back the previous owner. Every action is
 recorded once per demo request and check, so nothing is ever done twice, and two runs never
-work at the same time. `dexraflow run --dry-run` reports without changing, logging or sending
+work at the same time. An action you undo is never tried again for that request: later runs
+list it as "undone by you" among the requests still waiting on a person. `dexraflow run --dry-run` reports without changing, logging or sending
 anything. Messages go to Slack when `SLACK_WEBHOOK_URL` is set, and to the terminal otherwise.
 
 ### Measure
@@ -153,9 +154,14 @@ proposes a rule change when one of these patterns holds, with the numbers behind
   an owner sooner.
 
 A pattern needs at least five leads. `dexraflow suggest apply <id>` checks the change
-against the rules schema and refuses risky values, shows the difference in rules.yaml,
-writes only the changed lines and records the change. `dexraflow suggest undo` reverts it,
-and `dexraflow suggest history` lists the changes.
+against the rules schema and refuses risky values, shows the difference in rules.yaml, and
+writes only the changed lines, only after you answer yes, and records the change.
+
+Every change to rules.yaml follows that rule, whether `suggest apply`, `ask` or `owners pick`
+makes it: you see the difference first, and nothing is written without a yes. All of them go
+into one history: `dexraflow suggest history` lists it, and `dexraflow suggest undo` reverts
+the last change, or `dexraflow suggest undo <n>` change n (`dexraflow ask undo [n]` does the
+same).
 
 ### Ask
 
@@ -172,7 +178,8 @@ rule change through an AI model, using your own provider key (`ANTHROPIC_API_KEY
   your reps, and a risky result, such as a wait under five minutes, every check off, the
   manager told before the owner is reminded, or every lead going to one person.
 - **Confirmation:** you see each changed rule before and after, and the difference in
-  rules.yaml, and it is applied only when you answer yes. `dexraflow ask undo` reverts it.
+  rules.yaml, and it is applied only when you answer yes. `dexraflow ask undo` reverts it,
+  the same as `dexraflow suggest undo`.
 - The model's answer is never run as code or as a command. Without a key, `ask` explains how
   to add one and exits with code 2; everything else works without it.
 
@@ -383,7 +390,7 @@ and the write guard allow it.
 | `dexraflow scorecard` | `--days N` (7), `--json` | What happened over the last days. |
 | `dexraflow audit` | `--days N` (90), `--html FILE`, `--csv FILE`, `--summary`, `--exclude-domain DOMAIN`, `--deal-rate RATE`, `--deal-value AMOUNT`, `--fresh`, `--no-save`, `--details` | The read-only look-back. |
 | `dexraflow suggest` | `list`, `apply <id> [owner]`, `undo [n]`, `history` | Rule changes from your history, without AI. |
-| `dexraflow ask "<request>"` | `undo` | Rule changes in plain words. |
+| `dexraflow ask "<request>"` | `undo [n]` | Rule changes in plain words. |
 | `dexraflow connector list` | | The connectors and their status. |
 | `dexraflow connector new <name>` | `--type crm\|source\|notifier` | Scaffold a connector. Needs a clone. |
 | `dexraflow connector check <name>` | | Run its contract tests and promise checks. Needs a clone. |
@@ -486,8 +493,9 @@ promise, so that promise was not checked.
   on. `doctor` and `audit` never change anything in your tools.
 - **Every write is behind a rule and the allowlist.** A write needs its rule on and the account
   id in `ALLOWED_WRITE_PORTALS`, and the key must belong to that account.
-- **Undo.** Owner changes can be undone with `dexraflow undo <id>`, rule changes with
-  `dexraflow suggest undo` or `dexraflow ask undo`.
+- **Undo.** Owner changes can be undone with `dexraflow undo <id>`, and any rule change with
+  `dexraflow suggest undo [n]` (or `dexraflow ask undo [n]`, the same). An undone action is
+  never retried.
 - **Nothing twice.** One action per demo request and check, ever; a failed action records what
   was and was not done.
 - **No lead or contact data to any AI model.** Only `ask` calls a model, and it sends rules,
@@ -580,7 +588,8 @@ Any tool that can send a web request can send leads to the inbound webhook
 <summary><b>How do I undo a change?</b></summary>
 
 `dexraflow undo <id>` puts back the previous owner after an assignment or an escalation.
-`dexraflow suggest undo` and `dexraflow ask undo` revert a rule change. A created contact or
+`dexraflow suggest undo` reverts the last rule change, whatever made it, and `dexraflow suggest
+undo <n>` change n (`dexraflow ask undo [n]` is the same). A created contact or
 task is not undone; remove it in HubSpot if you need to.
 
 </details>

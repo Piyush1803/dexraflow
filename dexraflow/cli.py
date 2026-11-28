@@ -10,6 +10,9 @@
   dexraflow audit [--days 90]    look back: what was lost before Dexraflow (read-only)
   dexraflow suggest              rule changes proposed from your history (no AI)
   dexraflow ask "<request>"      change the rules in plain words
+  dexraflow suggest undo [n]     undo the last change to rules.yaml, or change n, whatever made it
+                                 (suggest, ask or owners pick; `ask undo [n]` is the same;
+                                 `suggest history` lists the changes)
   dexraflow connector list       connectors and their status
   dexraflow connector new <name> --type crm|source|notifier
   dexraflow connector check <name>
@@ -65,6 +68,30 @@ def build_engine() -> Engine:
 
 
 # ---------------------------------------------------------------- run / apply / undo
+def waiting_on_people(report: dict) -> list[dict]:
+    """One entry per request that is still stuck but has nothing new to do: the latest check."""
+    latest: dict[str, dict] = {}
+    for w in report.get("waiting") or []:
+        latest[w["lead_key"]] = w
+    return list(latest.values())
+
+
+def waiting_line(w: dict) -> str:
+    """Why a request is still stuck although this run had nothing new to do, and what is next."""
+    what, rid, note = w["action"].replace("_", " "), w["id"], (w.get("note") or "").rstrip(".")
+    head = f"  {w['email']}: {w['reason']}"
+    if w["status"] == "undone":
+        return (f"{head}. Undone by you{', no owner' if w['check'] == 'no_owner' else ''} (action {rid}); "
+                "Dexraflow does not try it again.")
+    if w["status"] == "suggested":
+        return f"{head}. {what.capitalize()} waits for your approval: dexraflow apply {rid}"
+    if w["status"] == "applied":
+        return f"{head}. Already done ({what}, action {rid}); it is up to a person now."
+    if w["status"] == "refused":
+        return f"{head}. The write guard refused to {what} (action {rid}): the account is not in ALLOWED_WRITE_PORTALS."
+    return f"{head}. Action {rid} ({what}) is {w['status']}" + (f": {note}." if note else ".")
+
+
 def _run_verdict(report: dict, dry_run: bool) -> tuple[str, str]:
     acted, would = report["acted"], report["would"]
     items, attention = report.get("skipped_items") or [], report.get("attention") or []
@@ -84,8 +111,14 @@ def _run_verdict(report: dict, dry_run: bool) -> tuple[str, str]:
                 + (f", {waiting} waiting for your approval." if waiting else "."))
         return text, ui.WARN if waiting or touched < stuck else ui.GOOD
     if would:
-        why = "this was a dry run" if dry_run and not any(w["mode"] == "off" for w in would) else "the rules are off"
-        return f"{ui.plural(stuck, 'request')} {'is' if stuck == 1 else 'are'} stuck; nothing was changed because {why}.", ui.WARN
+        are = f"{ui.plural(stuck, 'request')} {'is' if stuck == 1 else 'are'} stuck"
+        if dry_run and any(w["mode"] != "off" for w in would):
+            return f"Dry run: {are}; nothing was changed, logged or posted.", ui.WARN
+        return f"{are.capitalize()}; nothing was changed because the rules for {'it' if stuck == 1 else 'them'} are off.", ui.WARN
+    people = waiting_on_people(report)
+    if people:
+        return (f"Nothing new to do. {ui.plural(len(people), 'request')} still {'waits' if len(people) == 1 else 'wait'} "
+                "on a person."), ui.WARN
     if not n:
         return f"No demo requests in the last {report.get('days') or 'few'} days.", ui.WARN
     return f"Nothing is stuck: {'the one request is' if n == 1 else f'all {n} requests are'} on track.", ui.GOOD
@@ -98,6 +131,7 @@ def _run_next(report: dict, dry_run: bool) -> tuple[str, str]:
         row = attention[0]
         force = row.get("uncertain") or row["status"] == "applying"
         return f"dexraflow apply {row['id']}" + (" --force" if force else ""), "after looking at the record" if force else "try it again"
+    waiting += [w for w in waiting_on_people(report) if w["status"] == "suggested"]
     if waiting:
         return f"dexraflow apply {waiting[0]['id']}", "approve the action that is waiting"
     if report.get("skipped_items"):
@@ -115,10 +149,16 @@ def cmd_run(engine: Engine, dry_run: bool, out: Out = print) -> int:
     acted, would = report["acted"], report["would"]
     items, attention = report.get("skipped_items") or [], report.get("attention") or []
     summary = [f"  Followed {ui.plural(len(report['leads']), 'demo request')} from the last {engine.ctx.rules['lookback_days']} days.",
-               f"  {'Stuck':<26} {len({r['email'] for r in [*acted, *would]})}",
+               f"  {'Stuck':<26} {len({r['email'] for r in [*acted, *would, *(report.get('waiting') or [])]})}",
                f"  {'Done by this run':<26} {sum(1 for r in acted if r['status'] == 'applied')}",
                f"  {'Waiting for your approval':<26} {sum(1 for r in acted if r['status'] == 'suggested')}",
-               f"  {'Would do (not done)':<26} {len(would)}"]
+               f"  {'Would do (not done)':<26} {sum(1 for w in would if w['mode'] != 'off')}"]
+    off = sum(1 for w in would if w["mode"] == "off")
+    if off:
+        summary.append(f"  {'Off in rules.yaml':<26} {off}")
+    people = waiting_on_people(report)
+    if people:
+        summary.append(f"  {'Still waiting on a person':<26} {len(people)}")
     if items:
         summary.append(f"  {'Skipped, picked up later':<26} {len(items)}")
     follow = []
@@ -127,6 +167,7 @@ def cmd_run(engine: Engine, dry_run: bool, out: Out = print) -> int:
         follow.append(f"  action {row['id']} needs a look [{row['status']}] {row['email']}: {row.get('note') or 'it was interrupted'} Try again with: {how}")
     follow += [f"  action {r['id']} waits for your approval, {r['email']}: {engine.describe(r)}   ->  dexraflow apply {r['id']}"
                for r in acted if r["status"] == "suggested"]
+    follow += [waiting_line(w) for w in people]
     details: list[str] = []
     for s in report["skipped"]:
         details.append(f"  skipped the check {s['check']} ({s['action'].replace('_', ' ')}): {s['reason']}")
@@ -142,7 +183,7 @@ def cmd_run(engine: Engine, dry_run: bool, out: Out = print) -> int:
     if report.get("backfilled"):
         details.append(f"  left alone: {ui.plural(report['backfilled'], 'older request')} recorded by the look-back audit. "
                        "They are in the audit report, and Dexraflow does not act on them.")
-    if not acted and not would:
+    if not acted and not would and not people:
         details.append("  Nothing is stuck.")
     if report.get("resent"):
         details.append(f"  Sent {ui.plural(report['resent'], 'message')} that an earlier run could not deliver.")
@@ -244,8 +285,26 @@ def offer_audit(engine: Engine | Callable[[], Engine], ask: Callable[[str], str]
         out("Skipped. You can run it any time with: dexraflow audit")
 
 
+# ---------------------------------------------------------------- undoing a rules change
+def undo_rules(path: Path, arg: str | None, out: Out = print) -> int:
+    """`dexraflow suggest undo [n]` and `dexraflow ask undo [n]`: the same thing. Every change to
+    rules.yaml, whether suggest, ask or owners pick made it, is in one history; this undoes the
+    last one, or change n (`dexraflow suggest history` lists them)."""
+    try:
+        e = rulesfile.undo(path, int(arg) if arg else None)
+    except ValueError:
+        out(f"Not undone: {arg!r} is not a change number. `dexraflow suggest history` lists them.")
+        return 1
+    except rulesfile.RulesFileError as err:
+        out(f"Not undone: {err}")
+        return 1
+    out(f"Undone change {e['undo_of']}: {e['summary'].split(': ', 1)[-1]}")
+    return 0
+
+
 # ---------------------------------------------------------------- suggest
-def cmd_suggest(argv: list[str], storage: Storage, owners: dict[str, str], path: Path, out: Out = print) -> int:
+def cmd_suggest(argv: list[str], storage: Storage, owners: dict[str, str], path: Path, out: Out = print,
+                confirm: Callable[[str], str] = input) -> int:
     command, arg = (argv[0] if argv else "list"), (argv[1] if len(argv) > 1 else None)
     if command not in ("list", "apply", "undo", "history"):
         out("Use: dexraflow suggest [list | apply <id> [owner] | undo [n] | history]")
@@ -258,13 +317,7 @@ def cmd_suggest(argv: list[str], storage: Storage, owners: dict[str, str], path:
             out("No rule change has been applied yet.")
         return 0
     if command == "undo":
-        try:
-            e = rulesfile.undo(path, int(arg) if arg else None)
-        except (rulesfile.RulesFileError, ValueError) as err:
-            out(f"Not undone: {err}")
-            return 1
-        out(f"Undone. {e['summary']}")
-        return 0
+        return undo_rules(path, arg, out)
     rules = load_rules(path)
     since = (utcnow() - timedelta(days=28)).isoformat()
     found = find_proposals(storage.list_leads(since=since, limit=5000), storage.list_actions(limit=5000, since=since),
@@ -296,6 +349,13 @@ def cmd_suggest(argv: list[str], storage: Storage, owners: dict[str, str], path:
         return 1
     old = path.read_text(encoding="utf-8-sig")
     out(format_proposal(p, owners) + "\n\n" + rulesfile.diff(old, rulesfile.render(old, p["changes"])) + "\n")
+    try:                     # every change to rules.yaml is shown first and written only on a yes
+        answer = confirm("Apply this change to rules.yaml? [y/N] ")
+    except (EOFError, OSError):
+        answer = ""
+    if answer.strip().lower() not in ("y", "yes"):
+        out("Not applied. rules.yaml is unchanged.")
+        return 1
     entry = rulesfile.apply(path, p["changes"], by="suggest", summary=p["title"], evidence=p["evidence"])
     out(f"Applied as change {entry['id']}. Undo with: dexraflow suggest undo {entry['id']}")
     return 0
@@ -305,16 +365,10 @@ def cmd_suggest(argv: list[str], storage: Storage, owners: dict[str, str], path:
 def cmd_ask(words: list[str], *, provider_factory: Callable[[], Provider], owners: dict[str, str], path: Path,
             scorecard: dict | None = None, confirm: Callable[[str], str] = input, out: Out = print) -> int:
     if not words:
-        out('Use: dexraflow ask "<request in plain words>"   or   dexraflow ask undo')
+        out('Use: dexraflow ask "<request in plain words>"   or   dexraflow ask undo [n]')
         return 1
-    if words == ["undo"]:
-        try:
-            e = rulesfile.undo(path, by="ask")
-        except rulesfile.RulesFileError as err:
-            out(f"Not undone: {err}")
-            return 1
-        out(f"Undone. {e['summary']}")
-        return 0
+    if words[0] == "undo" and len(words) <= 2:
+        return undo_rules(path, words[1] if len(words) == 2 else None, out)
     request = " ".join(words)
     try:
         result = asklib.interpret(request, provider_factory(), path, owners, scorecard)
@@ -529,7 +583,7 @@ def _dispatch(a: argparse.Namespace) -> int:
         return 0
     if a.command == "suggest" and a.args[:1] in (["undo"], ["history"]):
         return cmd_suggest(a.args, open_storage(), {}, path)
-    if a.command == "ask" and a.words == ["undo"]:
+    if a.command == "ask" and a.words[:1] == ["undo"] and len(a.words) <= 2:
         return cmd_ask(a.words, provider_factory=get_provider, owners={}, path=path)
     if a.command in ("suggest", "ask") and not path.exists():
         print(no_rules(path))
