@@ -375,7 +375,8 @@ def cmd_owners(action: str = "list", *, crm: Any = None, ask: Callable[[str], st
     out(ui.verdict(f"{ui.plural(len(found), 'owner')} in {crm.name}: {active} active, {len(found) - active} deactivated.",
                    ui.GOOD if found else ui.WARN))
     out("")
-    for line in owners_mod.table(found, rotation):
+    slack = {str(k): str(v) for k, v in (data.get("slack_user_ids") or {}).items()} if isinstance(data, dict) else {}
+    for line in owners_mod.table(found, rotation, slack):
         out(line)
     gone = [o for o in rotation if o not in {x.id for x in found if x.active}]
     if gone:

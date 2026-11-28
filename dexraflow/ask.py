@@ -110,10 +110,17 @@ def build_payload(request: str, rules: dict, owners: dict[str, str], scorecard: 
             "owners": sorted(labels.values()), "scorecard": safe_scorecard(scorecard, labels)}
 
 
-def assert_no_lead_data(payload: dict) -> None:
-    """Last line of defence before a call: an email address anywhere in the payload stops it."""
-    if EMAIL_RE.search(json.dumps(payload)):
+SLACK_MENTION_RE = re.compile(r"<@[UW][A-Z0-9]+>")
+
+
+def assert_no_lead_data(payload: dict, slack_ids: Any = ()) -> None:
+    """Last line of defence before a call: an email address, a Slack mention, or any Slack
+    user id from rules.yaml (slack_user_ids) anywhere in the payload stops it."""
+    text = json.dumps(payload)
+    if EMAIL_RE.search(text):
         raise AskError("Stopped: the model input contained an email address. Nothing was sent.")
+    if SLACK_MENTION_RE.search(text) or any(uid and str(uid) in text for uid in slack_ids):
+        raise AskError("Stopped: the model input contained a Slack user id. Nothing was sent.")
 
 
 def _clean(text: Any) -> str:
@@ -136,7 +143,7 @@ def interpret(request: str, provider: Provider, rules_path: Path, owners: dict[s
     labels = owner_labels(owners)
     ids = {name: oid for oid, name in labels.items()}
     payload = build_payload(request, rules, owners, scorecard)
-    assert_no_lead_data(payload)
+    assert_no_lead_data(payload, (rules.get("slack_user_ids") or {}).values())
     raw = provider.propose(SYSTEM, payload, output_schema())
 
     bad = Result("invalid", "The model's answer did not fit the rules schema, so nothing was changed. Try rewording.")

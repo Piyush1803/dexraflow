@@ -51,6 +51,15 @@ def set_value(text: str, path: str, value: Any) -> str:
             "rotation_owner_ids:\n" + "".join(f"  - {_scalar(x)}\n" for x in value)
         pattern = re.compile(r"(?m)^rotation_owner_ids:.*\n(?:[ \t]+-.*\n|[ \t]*#.*\n)*")
         return pattern.sub(lambda m: block, text, count=1) if pattern.search(text) else text + block
+    if path == "slack_user_ids":
+        block = "slack_user_ids: {}\n" if not value else \
+            "slack_user_ids:\n" + "".join(f"  {json.dumps(str(k))}: {v if re.fullmatch(r'[UW][A-Z0-9]+', str(v)) else _scalar(str(v))}\n"
+                                       for k, v in value.items())
+        pattern = re.compile(r"(?m)^slack_user_ids:.*\n(?:[ \t]+\S.*\n|[ \t]*#.*\n)*")
+        if pattern.search(text):
+            return pattern.sub(lambda m: block, text, count=1)
+        anchor = re.search(r"(?m)^manager_slack_mention:.*\n", text)        # next to the other Slack setting
+        return text[:anchor.end()] + block + text[anchor.end():] if anchor else text + block
     if path.startswith("actions."):
         key = path.split(".", 1)[1]
         m = re.search(r"(?m)^actions:[ \t]*(#.*)?\n((?:[ \t]+.*\n|[ \t]*\n)*)", text)
@@ -93,8 +102,14 @@ def normalise(rules: dict) -> dict:
     return rules
 
 
+EMPTY = {schema.ROTATION: [], "slack_user_ids": {}}      # what a missing list or mapping is written back as
+
+
 def with_from(rules: dict, changes: list[dict]) -> list[dict]:
-    return [{"path": c["path"], "from": schema.get(rules, c["path"]), "to": c["to"]} for c in changes]
+    def was(path: str):
+        v = schema.get(rules, path)
+        return EMPTY[path] if v is None and path in EMPTY else v
+    return [{"path": c["path"], "from": was(c["path"]), "to": c["to"]} for c in changes]
 
 
 def history(rules_path: Path) -> list[dict]:

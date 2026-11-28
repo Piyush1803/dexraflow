@@ -103,6 +103,11 @@ class Context:
                  *(self.rules.get(k) for k in ("fallback_owner_id", "weekend_owner_id", "after_hours_owner_id"))]
         return {str(o): why for o in dict.fromkeys(x for x in named if x) if (why := self.unavailable(str(o)))}
 
+    def slack_mention(self, owner_id: str | None) -> str | None:
+        """"<@U0123ABCD>" for a rep rules.yaml maps to a Slack user (slack_user_ids), else None."""
+        uid = (self.rules.get("slack_user_ids") or {}).get(str(owner_id)) if owner_id else None
+        return f"<@{uid}>" if uid else None
+
     def owner_name(self, owner_id: str | None) -> str:
         if not owner_id:
             return "nobody"
@@ -442,6 +447,13 @@ class Engine:
         colour = "approval" if status == "suggested" else "alert" if row["action"] == "escalate" else "fixed"
         return title, sentence, colour
 
+    def _rep_mention(self, row: dict) -> str | None:
+        """The Slack mention of the rep a message is about: the owner just assigned, the owner
+        just reminded, or the rep an escalation just reassigned to. Only once it has happened."""
+        if row["status"] != "applied" or row["action"] not in ("assign_owner", "remind_owner", "escalate"):
+            return None
+        return self.ctx.slack_mention((row.get("after_value") or {}).get("owner_id"))
+
     def _tell(self, row: dict) -> None:
         title, sentence, colour = self._parts(row, self.ctx.link(row))
         rid, status = row["id"], row["status"]
@@ -463,6 +475,9 @@ class Engine:
         text = f"{title}. {sentence}" + (f" {next_step.replace('*', '')}" if next_step else "")
         card = {"title": title, "sentence": sentence, "facts": facts, "next_step": next_step,
                 "footer": f"Dexraflow action {rid} · {row['mode']} mode", "colour": colour}
+        mention = self._rep_mention(row)
+        if mention:                      # the rep this is about is tagged; without a mapping, the name alone, as before
+            text, card["mention"] = f"{mention} {text}", mention
         ready = getattr(self.ctx.notifier, "ready", None)
         if not self._send(text, card) and (ready() if callable(ready) else True):
             # The notifier is set up but did not take the message: keep it for the next run.

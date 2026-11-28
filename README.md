@@ -225,6 +225,9 @@ findings are not yet posted anywhere.
   `weekend_owner_id` or `after_hours_owner_id` when those are set, and with nobody in the
   list, to `fallback_owner_id`.
 - A rep who is deactivated or removed in HubSpot is passed over, and the run says so.
+- The rep a message is about is tagged in Slack if you map them to their Slack user id
+  (`slack_user_ids`, or when `dexraflow owners pick` offers it).
+- Without a mapping, the message uses their name and goes to the channel, as before.
 - If the owner has not replied after `reply_window_minutes` (60), `remind_owner` reminds
   them. After `escalate_after_minutes` (120), `escalate` tells the manager and gives the
   request to the next rep in turn.
@@ -447,6 +450,7 @@ and field.
 | `business_hours_start` | 9 | Hour business hours start. |
 | `business_hours_end` | 18 | Hour business hours end. |
 | `manager_slack_mention` | `""` | Who escalations mention, for example `<@U0123ABCD>`. |
+| `slack_user_ids` | `{}` | Optional. HubSpot owner id to Slack user id, such as `"101": U0123ABCD`, so a message about an assigned, reminded or reassigned rep tags them. A Slack user id starts with U or W followed by capital letters and digits. Never sent to an AI model. |
 | `sources` | `[hubspot_forms, webhook]` | Where demo requests come from. |
 | `hubspot_form_ids` | `[]` | The HubSpot forms that are demo requests. |
 | `audit.internal_domains` | `[]` | Your own domains, left out of the audit. |

@@ -51,7 +51,10 @@ class SlackNotifier(Notifier):
         self.last_error = None
         try:
             if card:
-                r = self._post(self.url, json={"attachments": [attachment(text, card)]}, timeout=20)
+                body: dict = {"attachments": [attachment(text, card)]}
+                if card.get("mention"):          # outside the card, so Slack alerts the person tagged
+                    body["text"] = f"{card['mention']} {card['title']}"
+                r = self._post(self.url, json=body, timeout=20)
                 if r.status_code < 400:
                     return True
                 log.warning("Slack rejected the structured message (HTTP %s); sending plain text", r.status_code)

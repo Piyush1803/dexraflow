@@ -25,6 +25,7 @@ after_hours_owner_id: null        # optional: leads that arrive outside business
 business_hours_start: 9
 business_hours_end: 18
 manager_slack_mention: ""         # for escalations, e.g. "<@U0123ABCD>"
+slack_user_ids: {}                # optional: tag reps in Slack, owner id -> Slack user id, e.g. "101": U0123ABCD
 
 # Where demo requests come from.
 sources: [hubspot_forms, webhook]

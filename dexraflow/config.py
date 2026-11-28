@@ -26,6 +26,7 @@ RULES_DEFAULTS: dict[str, Any] = {
     "business_hours_start": 9,
     "business_hours_end": 18,
     "manager_slack_mention": "",
+    "slack_user_ids": {},              # CRM owner id -> Slack user id, so messages tag the rep
     "sources": ["hubspot_forms", "webhook"],
     "hubspot_form_ids": [],
     "actions": {},                     # filled per check; a missing action is "off"
@@ -107,6 +108,7 @@ def load_rules(path: Path | None = None) -> dict[str, Any]:
         actions[name] = "off" if mode is False else mode      # YAML reads a bare `off` as false
     rules["actions"] = actions
     rules["rotation_owner_ids"] = [str(x) for x in rules.get("rotation_owner_ids") or []]
+    rules["slack_user_ids"] = {str(k): str(v).strip() for k, v in (rules.get("slack_user_ids") or {}).items() if v}
     for k in ("fallback_owner_id", "weekend_owner_id", "after_hours_owner_id"):
         rules[k] = str(rules[k]) if rules.get(k) else None
     return rules
