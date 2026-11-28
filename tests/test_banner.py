@@ -66,7 +66,8 @@ def test_the_sampler_reads_any_icon_file(tmp_path):
 def test_snapshot_of_the_plain_text_banner(columns):
     rows = banner.lines(STATUS, columns=columns, mode="none")
     assert all(len(r) < columns for r in rows), [len(r) for r in rows]
-    snapshot(f"banner_{columns}", "\n".join(rows), ascii_only=False)
+    text = "\n".join(rows).replace(f"v{__version__}", "v" + "#" * len(__version__))   # a release changes no snapshot
+    snapshot(f"banner_{columns}", text, ascii_only=False)
 
 
 @pytest.mark.parametrize("columns", [200, 140, 120, 101, 100, 99, 90, 81, 80, 79, 60, 40, 24, 12, 6])
