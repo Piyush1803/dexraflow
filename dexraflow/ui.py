@@ -1,0 +1,166 @@
+"""How Dexraflow talks in a terminal: colour, a few symbols, plain text, and masking.
+
+Colour is used sparingly and only where it means something: red for a problem, green for
+fine, yellow for something that needs attention. It is switched off, and the output is
+plain text, when:
+  * the output is not a terminal (a pipe, a file, a schedule, a test),
+  * NO_COLOR is set (https://no-color.org), or
+  * --plain is given.
+
+--mask hides the middle of every email address on the way to the screen, for screenshots
+and demo recordings: ada.example@example.com becomes ad***le@example.com.
+
+Every result a command shows follows one shape (see `result`): a one-sentence verdict, a
+short summary, an optional "Worth following up" block, the details, and a "Next:" line.
+"""
+from __future__ import annotations
+
+import os
+import re
+import sys
+from typing import Any, Iterable, TextIO
+
+GOOD, WARN, BAD, INFO = "good", "warn", "bad", "info"
+_COLOURS = {GOOD: "32", WARN: "33", BAD: "31", INFO: "36"}
+_SYMBOLS = {GOOD: "✔", WARN: "▲", BAD: "✘", INFO: "›"}
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
+EMAIL = re.compile(r"([A-Za-z0-9._%+-]+)@([A-Za-z0-9.-]+\.[A-Za-z]{2,24})")
+
+_state: dict[str, Any] = {"colour": False, "mask": False, "streams": None}
+
+
+# ---------------------------------------------------------------- mode
+def wants_colour(stream: Any, plain: bool = False) -> bool:
+    """Colour only for a real terminal, and never with NO_COLOR or --plain."""
+    if plain or "NO_COLOR" in os.environ:
+        return False
+    try:
+        return bool(stream.isatty())
+    except (AttributeError, ValueError):
+        return False
+
+
+def configure(plain: bool = False, mask: bool = False, stream: Any = None) -> None:
+    """Set the output mode for this process. Call `restore()` when done."""
+    stream = stream or sys.stdout
+    _state["colour"] = wants_colour(stream, plain)
+    _state["mask"] = mask
+    if _state["colour"] and os.name == "nt":
+        try:                                     # an old Windows console needs telling about colour codes
+            import colorama
+            colorama.just_fix_windows_console()
+        except (ImportError, AttributeError):
+            _state["colour"] = False
+    if mask and _state["streams"] is None:
+        _state["streams"] = (sys.stdout, sys.stderr)
+        sys.stdout, sys.stderr = MaskingStream(sys.stdout), MaskingStream(sys.stderr)
+
+
+def restore() -> None:
+    """Undo `configure`: plain text, no masking, the original streams."""
+    if _state["streams"] is not None:
+        sys.stdout, sys.stderr = _state["streams"]
+    _state.update(colour=False, mask=False, streams=None)
+
+
+def colour_on() -> bool:
+    return bool(_state["colour"])
+
+
+# ---------------------------------------------------------------- masking
+def mask_email(local: str, domain: str) -> str:
+    """The middle of the part before the @ is hidden; the domain stays readable."""
+    keep = 2 if len(local) > 6 else 1
+    return f"{local[:keep]}***{local[-keep:] if len(local) > 2 else ''}@{domain}"
+
+
+def mask_text(text: str) -> str:
+    return EMAIL.sub(lambda m: mask_email(m.group(1), m.group(2)), text)
+
+
+class MaskingStream:
+    """A text stream that hides the middle of email addresses before writing."""
+
+    def __init__(self, inner: TextIO):
+        self._inner = inner
+
+    def write(self, text: str) -> int:
+        self._inner.write(mask_text(text))
+        return len(text)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._inner, name)
+
+
+# ---------------------------------------------------------------- pieces
+def paint(text: str, tone: str | None = None, bold: bool = False) -> str:
+    if not colour_on() or (tone is None and not bold):
+        return text
+    codes = ([_COLOURS[tone]] if tone in _COLOURS else []) + (["1"] if bold else [])
+    return f"\x1b[{';'.join(codes)}m{text}\x1b[0m"
+
+
+def dim(text: str) -> str:
+    return f"\x1b[2m{text}\x1b[0m" if colour_on() else text
+
+
+def strip(text: str) -> str:
+    return _ANSI.sub("", text)
+
+
+def plural(n: int, word: str, many: str | None = None) -> str:
+    """1 request, 2 requests; 1 person, 3 people."""
+    return f"{n} {word if n == 1 else (many or word + 's')}"
+
+
+def verdict(text: str, tone: str) -> str:
+    """The one sentence a result starts with."""
+    if not colour_on():
+        return text
+    return f"{paint(_SYMBOLS[tone], tone)} {paint(text, tone, bold=True)}"
+
+
+def heading(text: str) -> str:
+    return paint(text, bold=True)
+
+
+def status(word: str, tone: str) -> str:
+    """A status word such as PASS, WARN or FAIL, coloured when colour is on."""
+    return paint(word, tone, bold=tone == BAD)
+
+
+def bar(n: int, whole: int, width: int = 28) -> str:
+    """A bar for a funnel: '#' in plain text, a solid block in colour."""
+    filled = round(width * n / whole) if whole else 0
+    char = "█" if colour_on() else "#"
+    return char * filled + (" " * (width - filled))
+
+
+def next_line(command: str, why: str = "") -> str:
+    """The last line of a result: the most useful command to run now."""
+    text = f"Next: {command}" + (f"  ({why})" if why else "")
+    return paint(text, INFO) if colour_on() else text
+
+
+def follow_up(title: str, lines: Iterable[str]) -> list[str]:
+    """A highlighted block: a yellow bar down its left side in colour, a plain frame without."""
+    lines = list(lines)
+    if colour_on():
+        edge = paint("┃", WARN)
+        return [f"{edge} {paint(title, WARN, bold=True)}"] + [f"{edge} {line}" for line in lines]
+    rule = "-" * max(len(title), 40)
+    return [rule, title] + lines + [rule]
+
+
+def result(verdict_text: str, tone: str, summary: list[str], *, summary_title: str = "Summary",
+           follow: tuple[str, list[str]] | None = None, details: list[str] | None = None, details_title: str = "Details",
+           next_command: str | None = None, next_why: str = "") -> list[str]:
+    """One result in the shape every command uses: verdict, summary, follow-up, details, next."""
+    out = [verdict(verdict_text, tone), "", heading(summary_title)] + summary
+    if follow and follow[1]:
+        out += [""] + follow_up(*follow)
+    if details:
+        out += ["", heading(details_title)] + details
+    if next_command:
+        out += ["", next_line(next_command, next_why)]
+    return out
