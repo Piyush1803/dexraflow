@@ -167,7 +167,7 @@ def test_backfilled_requests_never_trigger_actions_reminders_or_messages(world):
     assert world.storage.list_actions() == [] and world.crm.writes == [] and world.said == []
     out = []
     cli.cmd_run(world.engine(), False, out.append)
-    assert "left alone: 7 older request(s)" in "\n".join(out)
+    assert "left alone: 7 older requests" in "\n".join(out)
 
 
 def test_a_new_request_after_the_audit_is_followed_as_usual(world):

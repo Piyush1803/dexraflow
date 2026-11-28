@@ -42,7 +42,7 @@ from .engine import ActionError, Context, Engine
 from .lock import RunLock
 from .notify import get_notifier
 from .providers import MissingKey, Provider, ProviderError, get_provider
-from .scorecard import render, weekly
+from .scorecard import present, weekly
 from .sources import get_sources
 from .storage import Storage, open_storage
 from .suggest import find_proposals, format_proposal, with_owner
@@ -59,39 +59,101 @@ def build_engine() -> Engine:
 
 
 # ---------------------------------------------------------------- run / apply / undo
+def _run_verdict(report: dict, dry_run: bool) -> tuple[str, str]:
+    acted, would = report["acted"], report["would"]
+    items, attention = report.get("skipped_items") or [], report.get("attention") or []
+    stuck = len({r["email"] for r in [*acted, *would]})
+    n = len(report["leads"])
+    if items:
+        return (f"The run finished, but {ui.plural(len(items), 'item')} {'was' if len(items) == 1 else 'were'} skipped "
+                "because a service failed; nothing was half-changed."), ui.WARN
+    if attention:
+        return f"{ui.plural(len(attention), 'action')} from an earlier run {'needs' if len(attention) == 1 else 'need'} a look.", ui.WARN
+    if acted:
+        done = sum(1 for r in acted if r["status"] == "applied")
+        waiting = sum(1 for r in acted if r["status"] == "suggested")
+        touched = len({r["email"] for r in acted})
+        on = f"{touched} of {ui.plural(stuck, 'stuck request')}" if touched < stuck else ui.plural(stuck, "stuck request")
+        text = (f"Dexraflow acted on {on}: {ui.plural(done, 'action')} done"
+                + (f", {waiting} waiting for your approval." if waiting else "."))
+        return text, ui.WARN if waiting or touched < stuck else ui.GOOD
+    if would:
+        why = "this was a dry run" if dry_run and not any(w["mode"] == "off" for w in would) else "the rules are off"
+        return f"{ui.plural(stuck, 'request')} {'is' if stuck == 1 else 'are'} stuck; nothing was changed because {why}.", ui.WARN
+    if not n:
+        return f"No demo requests in the last {report.get('days') or 'few'} days.", ui.WARN
+    return f"Nothing is stuck: {'the one request is' if n == 1 else f'all {n} requests are'} on track.", ui.GOOD
+
+
+def _run_next(report: dict, dry_run: bool) -> tuple[str, str]:
+    waiting = [r for r in report["acted"] if r["status"] == "suggested"]
+    attention = report.get("attention") or []
+    if attention:
+        row = attention[0]
+        force = row.get("uncertain") or row["status"] == "applying"
+        return f"dexraflow apply {row['id']}" + (" --force" if force else ""), "after looking at the record" if force else "try it again"
+    if waiting:
+        return f"dexraflow apply {waiting[0]['id']}", "approve the action that is waiting"
+    if report.get("skipped_items"):
+        return "dexraflow doctor", "check the connection; the next run picks the skipped items up"
+    if any(w["mode"] == "off" for w in report["would"]):
+        return "dexraflow run --dry-run", "after setting one rule in rules.yaml to suggest, to see what it would do"
+    if report["would"] and dry_run:
+        return "dexraflow run", "do it for real"
+    return "dexraflow scorecard", "see how requests did over the last days"
+
+
 def cmd_run(engine: Engine, dry_run: bool, out: Out = print) -> int:
     report = engine.run(dry_run=dry_run)
-    out(f"Followed {len(report['leads'])} demo request(s) from the last {engine.ctx.rules['lookback_days']} days.")
-    for s in report["skipped"]:
-        out(f"  skipped the check {s['check']} ({s['action'].replace('_', ' ')}): {s['reason']}")
-    for row in report["acted"]:
-        out(f"  action {row['id']} [{row['status']}] {row['email']}: {engine.describe(row)}")
-    for w in report["would"]:
-        why = "dry run" if dry_run and w["mode"] != "off" else "this rule is off"
-        out(f"  would {w['action'].replace('_', ' ')} for {w['email']}: {w['reason']} ({why})")
-    if report.get("backfilled"):
-        out(f"  left alone: {report['backfilled']} older request(s) recorded by the look-back audit. "
-            "They are in the audit report, and Dexraflow does not act on them.")
-    if not report["acted"] and not report["would"]:
-        out("  Nothing is stuck.")
-    if report.get("resent"):
-        out(f"  Sent {report['resent']} message(s) that an earlier run could not deliver.")
-    for row in report.get("attention") or []:
+    report.setdefault("days", engine.ctx.rules["lookback_days"])
+    acted, would = report["acted"], report["would"]
+    items, attention = report.get("skipped_items") or [], report.get("attention") or []
+    summary = [f"  Followed {ui.plural(len(report['leads']), 'demo request')} from the last {engine.ctx.rules['lookback_days']} days.",
+               f"  {'Stuck':<26} {len({r['email'] for r in [*acted, *would]})}",
+               f"  {'Done by this run':<26} {sum(1 for r in acted if r['status'] == 'applied')}",
+               f"  {'Waiting for your approval':<26} {sum(1 for r in acted if r['status'] == 'suggested')}",
+               f"  {'Would do (not done)':<26} {len(would)}"]
+    if items:
+        summary.append(f"  {'Skipped, picked up later':<26} {len(items)}")
+    follow = []
+    for row in attention:
         how = f"dexraflow apply {row['id']}" + ("" if not (row.get("uncertain") or row["status"] == "applying") else " --force (after looking at the record)")
-        out(f"  action {row['id']} needs a look [{row['status']}] {row['email']}: {row.get('note') or 'it was interrupted'} Try again with: {how}")
-    items = report.get("skipped_items") or []
+        follow.append(f"  action {row['id']} needs a look [{row['status']}] {row['email']}: {row.get('note') or 'it was interrupted'} Try again with: {how}")
+    follow += [f"  action {r['id']} waits for your approval, {r['email']}: {engine.describe(r)}   ->  dexraflow apply {r['id']}"
+               for r in acted if r["status"] == "suggested"]
+    details: list[str] = []
+    for s in report["skipped"]:
+        details.append(f"  skipped the check {s['check']} ({s['action'].replace('_', ' ')}): {s['reason']}")
+    for row in acted:
+        details.append(f"  action {row['id']} [{row['status']}] {row['email']}: {engine.describe(row)}")
+    for w in would:
+        why = "dry run" if dry_run and w["mode"] != "off" else "this rule is off"
+        details.append(f"  would {w['action'].replace('_', ' ')} for {w['email']}: {w['reason']} ({why})")
+    if report.get("backfilled"):
+        details.append(f"  left alone: {ui.plural(report['backfilled'], 'older request')} recorded by the look-back audit. "
+                       "They are in the audit report, and Dexraflow does not act on them.")
+    if not acted and not would:
+        details.append("  Nothing is stuck.")
+    if report.get("resent"):
+        details.append(f"  Sent {ui.plural(report['resent'], 'message')} that an earlier run could not deliver.")
     if items:
-        out(f"Skipped {len(items)} item(s) because something outside failed. Nothing was half-changed; the next run picks them up:")
+        details.append(f"Skipped {ui.plural(len(items), 'item')} because something outside failed. Nothing was half-changed; "
+                       "the next run picks them up:")
         for i in items:
-            out(f"  {i['kind']} {i['name']}: {i['reason']} [{i['code']}, {i['type']}] See {errors.TROUBLESHOOTING}#{i['code'].lower()}")
-    if any(w["mode"] == "off" for w in report["would"]):
-        out("Nothing was changed. Turn a rule on in rules.yaml (or with `dexraflow ask`) to let Dexraflow act.")
+            details.append(f"  {i['kind']} {i['name']}: {i['reason']} [{i['code']}, {i['type']}] See {errors.TROUBLESHOOTING}#{i['code'].lower()}")
+    if any(w["mode"] == "off" for w in would):
+        details.append(("The rules that are off changed nothing. " if acted else "Nothing was changed. ")
+                       + "Turn a rule on in rules.yaml (or with `dexraflow ask`) to let Dexraflow act.")
     elif dry_run:
-        out("Dry run: nothing was changed, logged or posted.")
+        details.append("Dry run: nothing was changed, logged or posted.")
     if items:
-        out(f"The run finished with skipped items (exit code {EXIT_SKIPPED}).")
-        return EXIT_SKIPPED
-    return 0
+        details.append(f"The run finished with skipped items (exit code {EXIT_SKIPPED}).")
+    text, tone = _run_verdict(report, dry_run)
+    command, why = _run_next(report, dry_run)
+    for line in ui.result(text, tone, summary, follow=("Worth following up", follow), details=details,
+                          next_command=command, next_why=why):
+        out(line)
+    return EXIT_SKIPPED if items else 0
 
 
 def cmd_action(engine: Engine, verb: str, action_id: str, out: Out = print, force: bool = False) -> int:
@@ -380,7 +442,7 @@ def _dispatch(a: argparse.Namespace) -> int:
     path = rules_path()
     if a.command == "scorecard":
         data = weekly(open_storage(), load_rules(path), days=a.days)
-        print(json.dumps(data, indent=2, default=str) if a.json else render(data))
+        print(json.dumps(data, indent=2, default=str) if a.json else present(data))
         return 0
     if a.command == "suggest" and a.args[:1] in (["undo"], ["history"]):
         return cmd_suggest(a.args, open_storage(), {}, path)

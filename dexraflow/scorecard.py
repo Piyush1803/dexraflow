@@ -14,6 +14,7 @@ from datetime import datetime, timedelta
 from statistics import median
 from typing import Callable
 
+from . import ui
 from .storage import Storage
 from .util import elapsed, parse_ts, utcnow
 
@@ -111,15 +112,18 @@ def _caught(c: dict) -> str:
     return f"{_plural(c['caught'], 'request')}: {' and '.join(parts)} (a request can have more than one)"
 
 
-def render(c: dict) -> str:
-    lines = [f"Dexraflow scorecard, last {c['days']} days", "",
-             f"  Demo requests received        {c['received']}",
+def _metrics(c: dict) -> list[str]:
+    return [f"  Demo requests received        {c['received']}",
              f"  Reached the CRM               {c['reached_crm']} ({c['reached_share']}; {c['created_by_dexraflow']} created by Dexraflow)",
              f"  Median time to owner          {c['median_owner']}",
              f"  Median time to first reply    {c['median_reply']}",
              f"  Answered inside {c['window']:<13} {c['answered_inside_n']} ({c['answered_inside']})",
              f"  Caught by Dexraflow           {_caught(c)}",
              f"  Still with no logged reply    {c['waiting_total']}"]
+
+
+def _breakdown(c: dict) -> list[str]:
+    lines: list[str] = []
     for title, rows in (("By owner", c["by_owner"]), ("By form", c["by_form"])):
         if rows:
             lines += ["", f"{title} (answered inside {c['window']})"]
@@ -133,12 +137,64 @@ def render(c: dict) -> str:
                       f"received before the last {c['days']} days."]
     if c["blocked"]:
         lines += ["", f"Blocked by a missing CRM permission: {c['blocked']}"]
+    return lines[1:] if lines[:1] == [""] else lines
+
+
+def _pending(c: dict) -> list[str]:
+    return [f"  [{p['id']}] {p['email']}: {p['text']}   ->  dexraflow apply {p['id']}" for p in c["pending"]]
+
+
+def _waiting(c: dict) -> list[str]:
+    lines = [f"  {w['email']:<40} {w['owner']:<20} {w['waiting']}" for w in c["waiting"][:15]]
+    if c["waiting_total"] > 15:
+        lines.append(f"  and {c['waiting_total'] - 15} more")
+    return lines
+
+
+def render(c: dict) -> str:
+    """The scorecard as one block of text (used by the demo and by `ask`'s tests)."""
+    lines = [f"Dexraflow scorecard, last {c['days']} days", ""] + _metrics(c)
+    breakdown = _breakdown(c)
+    if breakdown:
+        lines += [""] + breakdown
     if c["pending"]:
-        lines += ["", "Waiting for your approval"]
-        lines += [f"  [{p['id']}] {p['email']}: {p['text']}   ->  dexraflow apply {p['id']}" for p in c["pending"]]
+        lines += ["", "Waiting for your approval"] + _pending(c)
     if c["waiting"]:
-        lines += ["", "Requests still with no logged reply"]
-        lines += [f"  {w['email']:<40} {w['owner']:<20} {w['waiting']}" for w in c["waiting"][:15]]
-        if c["waiting_total"] > 15:
-            lines.append(f"  and {c['waiting_total'] - 15} more")
+        lines += ["", "Requests still with no logged reply"] + _waiting(c)
     return "\n".join(lines)
+
+
+def verdict(c: dict) -> tuple[str, str]:
+    """(one sentence, tone) for the scorecard."""
+    n, days = c["received"], c["days"]
+    if not n:
+        return f"No demo requests arrived in the last {days} days.", ui.WARN
+    answered = f"{c['answered_inside_n']} of {ui.plural(n, 'request')} in the last {days} days were answered inside {c['window']}"
+    if c["blocked"]:
+        return f"{answered}, and {ui.plural(c['blocked'], 'action')} {'is' if c['blocked'] == 1 else 'are'} blocked by a missing CRM permission.", ui.BAD
+    if c["waiting_total"]:
+        return f"{answered}; {c['waiting_total']} still {'has' if c['waiting_total'] == 1 else 'have'} no logged reply.", ui.WARN
+    return f"{answered}, and every one got a logged reply.", ui.GOOD
+
+
+def next_step(c: dict) -> tuple[str, str]:
+    if c["pending"]:
+        return f"dexraflow apply {c['pending'][0]['id']}", "approve the action that is waiting"
+    if c["blocked"]:
+        return "dexraflow doctor", "see which permission is missing"
+    if c["waiting_total"]:
+        return "dexraflow run --dry-run", "see what Dexraflow would do about the requests with no reply"
+    if not c["received"]:
+        return "dexraflow doctor", "check that your forms are connected"
+    return "dexraflow suggest", "look for rule changes in your history"
+
+
+def present(c: dict, with_next: bool = True) -> str:
+    """The scorecard as a result: verdict, summary, worth following up, details, next."""
+    text, tone = verdict(c)
+    follow = (["Waiting for your approval"] + _pending(c) if c["pending"] else []) + \
+             (([""] if c["pending"] else []) + ["Still with no logged reply"] + _waiting(c) if c["waiting"] else [])
+    command, why = next_step(c) if with_next else (None, "")
+    return "\n".join(ui.result(text, tone, _metrics(c), summary_title=f"Dexraflow scorecard, last {c['days']} days",
+                               follow=("Worth following up", follow), details=_breakdown(c),
+                               next_command=command, next_why=why))

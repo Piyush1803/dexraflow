@@ -60,13 +60,15 @@ def test_with_no_keys_it_fails_helpfully_and_touches_nothing(monkeypatch, tmp_pa
     assert code == 1 and http.calls == []                                   # no key: nothing is called
     assert "FAIL  Setting HUBSPOT_ACCESS_TOKEN: is not set. [DX102]" in text and "dexraflow demo" in text
     assert "Cause:" in text and "Fix:" in text and "TROUBLESHOOTING.md#dx102" in text and "Traceback" not in text
-    assert "PASS  Python" in text and "failed." in text.splitlines()[-2]
+    assert "PASS  Python" in text and text.splitlines()[0] == "Not ready: 2 checks failed."
+    assert "  4 passed, 5 warnings, 2 failed." in text and text.splitlines()[-1].startswith("Next: dexraflow doctor")
     assert list(tmp_path.iterdir()) == []                                   # no database, no log, no lock was created
 
 
 def test_a_good_setup_passes_and_checks_each_scope(setup):
     code, text, http = check([token_info()])
-    assert code == 0 and not lines(text, "fail") and "Ready." in text
+    assert code == 0 and not lines(text, "fail") and text.startswith("Ready")
+    assert text.splitlines()[-1] == "Next: dexraflow run --dry-run  (see what a run would do without changing anything)"
     for scope in ALL:
         assert f"PASS  HubSpot scope {scope}: is granted" in text
     assert "PASS  HubSpot key: is valid" in text and "in step with HubSpot's clock" in text
