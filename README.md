@@ -34,6 +34,7 @@ can send a webhook, and reply from HubSpot.<br>
   - [Ask](#ask)
   - [Audit](#audit)
   - [Promises](#promises)
+- [What works today](#what-works-today)
 
 ## The problem
 
@@ -194,3 +195,38 @@ first declared set; see [docs/promises.md](docs/promises.md).
 
 The generic checks exist as a tested library. They are not yet run on a schedule, and their
 findings are not yet posted anywhere.
+
+## What works today
+
+"Works" means it is built and tested. "Experimental" means it is built and passes its tests
+but has not been confirmed against the real service. "Library only" means the code exists
+and is tested, but no command runs it yet.
+
+| Capability | Status | Notes |
+|---|---|---|
+| `dexraflow` (home screen) | Works | A menu of the commands, with a status line. Its run is always a dry run. |
+| Setup wizard | Works | Opens from `dexraflow` when there is no `.env`. Never switches writes on. |
+| `dexraflow demo` | Works | Made-up data, no account, no key. `--short` shows the first three steps. |
+| `dexraflow doctor` | Works | Read-only setup check. `--send-test` posts one test message to Slack. |
+| `dexraflow run` | Works | Every action starts off. `--dry-run` reports only. |
+| `dexraflow apply` and `dexraflow undo` | Works | Undo covers owner changes. |
+| `dexraflow scorecard` | Works | |
+| `dexraflow audit` | Works | Read-only; keeps a local history file. |
+| `dexraflow suggest` | Works | Plain code, no AI. |
+| `dexraflow ask` | Experimental | Needs your own Anthropic key. The project's tests use a stand-in model, not a live one. |
+| `dexraflow connector` (`list`, `new`, `check`) | Works | `new` and `check` need a clone of the repository. |
+| `dexraflow report-bug` | Works | Holds no keys, account ids or lead data. |
+| `dexraflow rules init` | Works | Never overwrites a rules.yaml. |
+| Promise checks | Library only | Tested; not yet run on a schedule. |
+
+Connectors, with the status `dexraflow connector list` shows:
+
+| Connector | Kind | Status | Notes |
+|---|---|---|---|
+| `hubspot` | CRM | official | Reads contacts, owners, logged replies and deals; writes behind the write guard. |
+| `hubspot_forms` | Lead source | official | The forms listed in `hubspot_form_ids`. |
+| `webhook` | Lead source | official | The inbound webhook, `python -m dexraflow.webhook`. |
+| `generic_webhook` | Lead source | experimental | Reads submissions from any JSON endpoint. |
+| `slack` | Notifier | official | An incoming webhook. |
+| `console` | Notifier | official | Prints messages in the terminal. |
+| `memory` | CRM and lead source | official | Built in, for the demo and the tests; not for real data. |
