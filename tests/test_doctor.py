@@ -78,7 +78,7 @@ def test_with_no_keys_it_fails_helpfully_and_touches_nothing(monkeypatch, tmp_pa
     assert "Cause:" in text and "Fix:" in text and "TROUBLESHOOTING.md#dx102" in text and "Traceback" not in text
     assert "PASS  Python" in text and text.splitlines()[0] == "Not ready: 2 checks failed."
     counts = "  4 passed, 5 warnings, 2 failed." if ai_installed else "  5 passed, 4 warnings, 2 failed."
-    assert counts in text and text.splitlines()[-1].startswith("Next: dexraflow doctor")
+    assert counts in text and text.splitlines()[-1] == "Next: dexraflow  (with no arguments: the guided setup connects HubSpot)"
     assert ("WARN  AI key: is not set" in text) == ai_installed and ("PASS  AI key: is not set up" in text) != ai_installed
     assert list(tmp_path.iterdir()) == []                                   # no database, no log, no lock was created
 
@@ -254,7 +254,7 @@ def test_it_warns_when_assign_owner_is_on_with_an_empty_rotation(setup):
                                       encoding="utf-8")
     code, text, http = check([token_info()])                             # nothing to look up: no owner call
     assert code == 0 and "WARN  Rotation: rotation_owner_ids is empty while assign_owner is suggest, so no owner can be assigned." in text
-    assert "Fix: Run `dexraflow owners pick`" in text
+    assert "WARN  Rotation: Run `dexraflow owners pick`" in text            # the fix, once, under "Worth following up"
     (setup / "rules.yaml").write_text("timezone: Europe/Berlin\nrotation_owner_ids: []\n", encoding="utf-8")
     code, text, _ = check([token_info()])                                # assign_owner off: no warning
     assert "Rotation" not in text
@@ -269,3 +269,33 @@ def test_it_warns_when_every_rep_in_the_rotation_is_deactivated_or_gone(setup):
     assert "@example.com" not in text and "riley.rep" not in text
     code, text, _ = check([token_info(), *owners(active=[("101", "Riley")])])
     assert "WARN  Rotation: 999 (not in HubSpot) is passed over: deactivated or no longer in HubSpot." in text
+
+
+def test_with_nothing_set_up_it_points_to_the_guided_setup_and_says_each_fix_once(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    code, text, _ = check([])
+    assert code == 1
+    assert text.count(doctor.GUIDED_SETUP) == 1                              # once, not once per setting and block
+    assert ("FAIL  Setting HUBSPOT_ACCESS_TOKEN, Setting HUBSPOT_PORTAL_ID: Run `dexraflow` with no arguments for the guided "
+            "setup, or copy .env.example to .env and fill in the settings.") in text
+    details = text.split("\nDetails\n", 1)[1]
+    assert "FAIL  Setting HUBSPOT_ACCESS_TOKEN: is not set. [DX102]" in details    # each setting is still named
+    assert "FAIL  Setting HUBSPOT_PORTAL_ID: is not set. [DX102]" in details
+    assert details.count('Fix: see "Worth following up" above.') >= 2 and "Copy .env.example" not in text
+    fixes = [l.split(": ", 1)[1] for l in text.split("Worth following up", 1)[1].split("----", 1)[0].splitlines() if ": " in l]
+    assert len(fixes) == len(set(fixes))                                      # every fix in the list is different
+
+
+def test_with_one_setting_missing_the_fix_is_the_usual_one(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HUBSPOT_PORTAL_ID", "424242")
+    code, text, _ = check([])
+    assert doctor.GUIDED_SETUP not in text and "Copy .env.example to .env, fill in the setting" in text
+    assert text.splitlines()[-1].startswith("Next: dexraflow doctor")
+
+
+def test_the_run_check_keeps_the_full_fix(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    f = doctor.examine(network=False)
+    shown = "\n".join(doctor.render(f, only_failures=True))                  # what `dexraflow run` prints before stopping
+    assert "Fix: Run `dexraflow` with no arguments for the guided setup" in shown and "see \"Worth following up\"" not in shown

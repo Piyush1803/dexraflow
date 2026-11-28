@@ -37,6 +37,11 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- With nothing set up, `dexraflow doctor` points to the guided setup (`dexraflow` with no
+  arguments) as well as `.env.example`, ends with "Next: dexraflow", and prints each fix once:
+  "Worth following up" names the checks that share a fix together, and the details point to it.
+- The README starts with "Try it in a minute", puts the demo before connecting HubSpot, and
+  says what `ask` needs and which message comes first.
 - `dexraflow suggest apply` shows the change and writes it only after a yes, like `ask` and
   `owners pick`: every change to rules.yaml now asks first.
 - `dexraflow suggest undo [n]` and `dexraflow ask undo [n]` both undo from the one history of

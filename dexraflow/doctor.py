@@ -38,6 +38,8 @@ PASS, WARN, FAIL = "pass", "warn", "fail"
 HUBSPOT_API = "https://api.hubapi.com"
 SCOPE_CONTACTS_READ, SCOPE_OWNERS_READ = "crm.objects.contacts.read", "crm.objects.owners.read"
 SCOPE_FORMS, SCOPE_EMAILS, SCOPE_WRITE = "forms", "sales-email-read", "crm.objects.contacts.write"
+GUIDED_SETUP = ("Run `dexraflow` with no arguments for the guided setup, or copy .env.example to .env and fill in "
+                "the settings. To try Dexraflow without an account, run `dexraflow demo`.")
 TEST_MESSAGE = "Dexraflow test message. If you can read this, Slack is connected. Nothing else was sent."
 CLOCK_TOLERANCE = 300        # seconds the machine's clock may differ from HubSpot's
 
@@ -51,14 +53,17 @@ class Line:
     fix: str = ""
     code: str | None = None
 
-    def render(self) -> list[str]:
+    def render(self, shown: set[str] | None = None) -> list[str]:
+        """The line and, for a warning or failure, its cause, fix and link. A fix already in
+        `shown` (printed under "Worth following up") is not printed again."""
         word = ui.status(f"{self.status.upper():4}", {PASS: ui.GOOD, WARN: ui.WARN, FAIL: ui.BAD}[self.status])
         out = [f"{word}  {self.name}: {self.text}" + (f" [{self.code}]" if self.code and self.status != PASS else "")]
         if self.status != PASS:
             if self.cause:
                 out.append(f"      Cause: {self.cause}")
             if self.fix:
-                out.append(f"      Fix: {self.fix}")
+                out.append("      Fix: see \"Worth following up\" above." if shown is not None and self.fix in shown
+                           else f"      Fix: {self.fix}")
             if self.code:
                 out.append(f"      More: {TROUBLESHOOTING}#{self.code.lower()}")
         return [mask(x) for x in out]
@@ -131,11 +136,12 @@ def check_settings(f: Facts) -> None:
         _line(f, FAIL, "Setting DEXRAFLOW_CRM", f"'{f.crm}' is not a CRM connector. Available: {', '.join(sorted(known))}.", "DX103")
         return
     if f.crm == "hubspot":
+        nothing = not any(os.environ.get(n) for n in ("HUBSPOT_ACCESS_TOKEN", "HUBSPOT_PORTAL_ID"))
         for name in ("HUBSPOT_ACCESS_TOKEN", "HUBSPOT_PORTAL_ID"):
             if os.environ.get(name):
                 _line(f, PASS, f"Setting {name}", "is set.")
-            else:
-                _line(f, FAIL, f"Setting {name}", "is not set.", "DX102")
+            else:                                   # nothing set up yet: the guided setup is the easiest way
+                _line(f, FAIL, f"Setting {name}", "is not set.", "DX102", fix=GUIDED_SETUP if nothing else "")
         f.portal = (os.environ.get("HUBSPOT_PORTAL_ID") or "").strip()
         if f.portal and not f.portal.isdigit():
             _line(f, FAIL, "Setting HUBSPOT_PORTAL_ID", "is not a number.", "DX102",
@@ -515,11 +521,25 @@ def limits(f: Facts) -> list[str]:
     return out
 
 
-def render(f: Facts, only_failures: bool = False) -> list[str]:
+def render(f: Facts, only_failures: bool = False, shown: set[str] | None = None) -> list[str]:
     out: list[str] = []
     for line in f.lines:
         if not only_failures or line.status == FAIL:
-            out += line.render()
+            out += line.render(shown)
+    return out
+
+
+def follow_up(f: Facts) -> list[str]:
+    """One line per fix: the warnings and failures that share a fix are named together, so
+    each fix is printed once."""
+    groups: dict[str, list[Line]] = {}
+    for x in f.lines:
+        if x.status != PASS:
+            groups.setdefault(x.fix or x.text, []).append(x)
+    out = []
+    for fix, lines in groups.items():
+        status = FAIL if any(x.status == FAIL for x in lines) else WARN
+        out.append(f"  {status.upper():4}  {', '.join(x.name for x in lines)}: {fix}")
     return out
 
 
@@ -545,12 +565,14 @@ def run(*, send_test: bool = False, http: Any = None, ai_probe: Callable[[str], 
     if f.failed:
         summary_lines.append("  Fix the lines marked FAIL, then run `dexraflow doctor` again. "
                              "To try Dexraflow without an account, run `dexraflow demo`.")
-    follow = [f"  {x.status.upper():4}  {x.name}: {x.fix or x.text}" for x in f.lines if x.status != PASS]
-    details = render(f)
+    follow = follow_up(f)
+    details = render(f, shown={x.fix for x in f.lines if x.status != PASS and x.fix})
     found = limits(f)
     if found and not f.failed:
         details += ["", "With this setup, a run will work with these limits:"] + [f"  - {t}" for t in found]
-    if f.failed:
+    if any(x.fix == GUIDED_SETUP for x in f.failed):
+        command, why = "dexraflow", "with no arguments: the guided setup connects HubSpot"
+    elif f.failed:
         command, why = "dexraflow doctor", "again, after fixing the lines marked FAIL"
     else:
         command, why = "dexraflow run --dry-run", "see what a run would do without changing anything"
