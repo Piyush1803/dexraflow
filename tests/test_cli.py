@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from dexraflow import cli, rulesfile
+from dexraflow import __version__, cli, rulesfile
 from dexraflow.config import load_rules
 from dexraflow.demo import run_demo
 from dexraflow.notify.slack import SlackNotifier, attachment
@@ -33,7 +33,7 @@ def test_demo_runs_the_whole_flow_with_no_accounts_and_no_keys(monkeypatch):
 def test_version_and_help(capsys):
     with pytest.raises(SystemExit) as e:
         cli.main(["--version"])
-    assert e.value.code == 0 and "dexraflow 0.1.0" in capsys.readouterr().out
+    assert e.value.code == 0 and f"dexraflow {__version__}" in capsys.readouterr().out
     with pytest.raises(SystemExit):
         cli.main([])
 

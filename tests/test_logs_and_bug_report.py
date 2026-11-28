@@ -2,7 +2,7 @@
 import logging
 import re
 
-from dexraflow import bugreport, logs
+from dexraflow import __version__, bugreport, logs
 from dexraflow.storage import SqliteStorage
 
 SECRET = "made-up-secret-value-0987654321"
@@ -74,7 +74,7 @@ def test_report_bug_is_safe_to_paste(monkeypatch, tmp_path, capsys):
                                             "2026-11-28 09:00:01,000 ERROR dexraflow: code=DX203 Slack webhook returned HTTP 404\n", encoding="utf-8")
     assert bugreport.run() == 0
     text = capsys.readouterr().out
-    assert "dexraflow: 0.1.0" in text and "python:" in text and "system:" in text and "requests:" in text
+    assert f"dexraflow: {__version__}" in text and "python:" in text and "system:" in text and "requests:" in text
     assert "HUBSPOT_ACCESS_TOKEN: set" in text and "ANTHROPIC_API_KEY: not set" in text
     assert "actions: assign_owner=auto" in text and "reps in the rotation: 2" in text and "HubSpot forms listed: 1" in text
     assert "leads followed: 1" in text and "actions by status: applied=1" in text and "messages waiting to be sent: 1" in text

@@ -3,7 +3,7 @@ import io
 
 import pytest
 
-from dexraflow import banner, cli, home, ui
+from dexraflow import __version__, banner, cli, home, ui
 
 STATUS = "HubSpot connected | writes off | Slack not set"
 
@@ -98,7 +98,7 @@ def test_a_narrow_terminal_gets_one_line_that_never_wraps():
         assert len(visible(rows[0])) <= columns, columns
         assert "████" not in "\n".join(rows) and "┌" not in "\n".join(rows)
         assert rows[1:] == [STATUS, banner.PROMPT]
-    assert visible(banner.lines(columns=60, mode="none")[0]) == "● DEXRAFLOW  Command-line interface  v0.1.0"
+    assert visible(banner.lines(columns=60, mode="none")[0]) == f"● DEXRAFLOW  Command-line interface  v{__version__}"
     assert visible(banner.lines(columns=20, mode="none")[0]) == "● DEXRAFLOW"
 
 
@@ -148,4 +148,4 @@ def test_the_banner_shows_once_per_session(monkeypatch, tmp_path):
     text = "\n".join(visible(l) for l in out)
     assert text.count("Catches and fixes silent leaks") == 1                # before the wizard, and not again at the menu
     assert text.index("Catches and fixes silent leaks") < text.index("Welcome to Dexraflow.")
-    assert "Dexraflow 0.1.0" in text                                     # the menu that follows is the ordinary screen
+    assert f"Dexraflow {__version__}" in text                                     # the menu that follows is the ordinary screen

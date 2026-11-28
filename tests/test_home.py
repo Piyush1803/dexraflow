@@ -6,7 +6,7 @@ import sys
 
 import pytest
 
-from dexraflow import cli, home, logs, setup_wizard, ui
+from dexraflow import __version__, cli, home, logs, setup_wizard, ui
 from dexraflow.testing import FakeHTTP
 
 TOKEN = "made-up-wizard-token-6f2c9a41"
@@ -115,7 +115,7 @@ def test_choices_and_the_screen():
     assert home.choose("run --dry-run") == ["run", "--dry-run"] and home.choose("audit --days 30") == ["audit", "--days", "30"]
     assert home.choose("0") is None and home.choose("connector list") is None and home.choose('"unclosed') is None
     lines = home.screen("HubSpot connected | writes off | Slack not set")
-    assert lines[0] == "Dexraflow 0.1.0" and lines[1] == "HubSpot connected | writes off | Slack not set"
+    assert lines[0] == f"Dexraflow {__version__}" and lines[1] == "HubSpot connected | writes off | Slack not set"
     names = [m[0] for m in home.MENU]
     assert names == ["demo", "audit", "run", "scorecard", "suggest", "ask", "doctor", "quit"]
     for name, _, label, _ in home.MENU[:-1]:
@@ -154,7 +154,7 @@ def test_dexraflow_alone_starts_the_wizard_then_the_menu(monkeypatch, tmp_path):
     out.clear()                                                        # with a .env the wizard is skipped
     home.start(run=lambda a: 0, ask=answers("/quit"), secret=answers(), out=out.append, env_path=tmp_path / ".env",
                http=FakeHTTP([token_info()]))
-    assert "Welcome" not in "\n".join(out) and out[0] == "Dexraflow 0.1.0"
+    assert "Welcome" not in "\n".join(out) and out[0] == f"Dexraflow {__version__}"
 
 
 def test_main_opens_the_home_screen_only_in_a_terminal(monkeypatch, capsys):
