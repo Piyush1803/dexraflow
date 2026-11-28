@@ -13,6 +13,8 @@
   dexraflow connector list       connectors and their status
   dexraflow connector new <name> --type crm|source|notifier
   dexraflow connector check <name>
+  dexraflow owners               the CRM's owners: name, ID and whether active (read-only)
+  dexraflow owners pick          choose who gets new demo requests (writes rules.yaml, after asking)
   dexraflow report-bug           a summary that is safe to paste into an issue
   dexraflow rules init           write the default rules.yaml to this folder (never overwrites one)
 
@@ -133,6 +135,10 @@ def cmd_run(engine: Engine, dry_run: bool, out: Out = print) -> int:
     for w in would:
         why = "dry run" if dry_run and w["mode"] != "off" else "this rule is off"
         details.append(f"  would {w['action'].replace('_', ' ')} for {w['email']}: {w['reason']} ({why})")
+    for owner, why in sorted((report.get("owners_passed_over") or {}).items()):
+        what = "is deactivated in the CRM" if why == "deactivated" else "is no longer in the CRM"
+        details.append(f"  passed over: {engine.ctx.owner_name(owner)} ({owner}) {what}, so no lead is given to them. "
+                       "`dexraflow owners pick` updates the list.")
     if report.get("backfilled"):
         details.append(f"  left alone: {ui.plural(report['backfilled'], 'older request')} recorded by the look-back audit. "
                        "They are in the audit report, and Dexraflow does not act on them.")
@@ -343,6 +349,44 @@ def cmd_ask(words: list[str], *, provider_factory: Callable[[], Provider], owner
 
 
 # ---------------------------------------------------------------- rules init
+def cmd_owners(action: str = "list", *, crm: Any = None, ask: Callable[[str], str] = input, out: Out = print) -> int:
+    """`dexraflow owners`: the CRM's owners with name, ID and whether active (read-only).
+    `dexraflow owners pick`: choose who gets new demo requests and write rotation_owner_ids."""
+    from . import owners as owners_mod
+    from .crm.base import CRMError
+    import yaml
+    from .util import read_text
+    try:
+        crm = crm or get_crm(os.environ.get("DEXRAFLOW_CRM") or "hubspot")
+    except CRMError:
+        out(ui.verdict(owners_mod.NOT_CONNECTED, ui.BAD))
+        return 1
+    path = rules_path()
+    if action == "pick":
+        return owners_mod.pick_and_write(crm, path, ask=ask, out=out)
+    try:
+        found = owners_mod.read(crm)
+    except owners_mod.OwnersError as e:
+        out(ui.verdict(str(e), ui.BAD))
+        return 1
+    data = (yaml.safe_load(read_text(path)) or {}) if path.exists() else {}
+    rotation = [str(x) for x in (data.get("rotation_owner_ids") or [])] if isinstance(data, dict) else []
+    active = sum(1 for o in found if o.active)
+    out(ui.verdict(f"{ui.plural(len(found), 'owner')} in {crm.name}: {active} active, {len(found) - active} deactivated.",
+                   ui.GOOD if found else ui.WARN))
+    out("")
+    for line in owners_mod.table(found, rotation):
+        out(line)
+    gone = [o for o in rotation if o not in {x.id for x in found if x.active}]
+    if gone:
+        out("")
+        out(ui.paint(f"rotation_owner_ids lists {', '.join(gone)}, who {'is' if len(gone) == 1 else 'are'} not active, "
+                     "so a run passes over them.", ui.WARN))
+    out("")
+    out(ui.next_line("dexraflow owners pick", "choose who gets new demo requests"))
+    return 0
+
+
 def cmd_rules_init(out: Out = print) -> int:
     """`dexraflow rules init`: write the packaged default rules.yaml to the current folder."""
     try:
@@ -425,6 +469,9 @@ def _parser() -> argparse.ArgumentParser:
     k.add_argument("action", choices=["list", "new", "check"])
     k.add_argument("name", nargs="?")
     k.add_argument("--type", dest="kind", choices=["crm", "source", "notifier"])
+    ow = add("owners", "list the CRM's owners (name, ID, active) or pick who gets new demo requests")
+    ow.add_argument("action", nargs="?", choices=["list", "pick"], default="list",
+                    help="list (read-only, the default) or pick (writes rotation_owner_ids in rules.yaml, after asking)")
     add("report-bug", "print a summary that is safe to paste into an issue")
     rl = add("rules", "create the rules file")
     rl.add_argument("action", choices=["init"], help="init: write the default rules.yaml to this folder")
@@ -454,6 +501,8 @@ def _dispatch(a: argparse.Namespace) -> int:
             else:                            # doctor stays read-only: no marker file is written here
                 print("Next: `dexraflow audit` looks back over the last 90 days and shows what was lost. It is read-only.")
         return code
+    if a.command == "owners":
+        return cmd_owners(a.action)
     if a.command == "report-bug":
         from . import bugreport
         return bugreport.run()

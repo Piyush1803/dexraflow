@@ -210,7 +210,7 @@ def test_the_banner_comes_before_the_wizard(monkeypatch, tmp_path):
     out = []
     asks, secrets = iter(["424242", "/quit"]), iter(["made-up-token-for-banner", ""])
     home.start(run=lambda a: 0, ask=lambda prompt="": next(asks), secret=lambda prompt="": next(secrets),
-               out=out.append, env_path=tmp_path / ".env", check=lambda: 0)
+               out=out.append, env_path=tmp_path / ".env", check=lambda: 0, owners_step=None)
     text = "\n".join(visible(l) for l in out)
     assert text.index(banner.TAGLINE) < text.index("Welcome to Dexraflow.")
     assert text.count(banner.TAGLINE) == 2                               # and again with the home screen

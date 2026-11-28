@@ -8,6 +8,14 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- `dexraflow owners` lists the CRM's owners with name, ID and whether they are active (never
+  their emails), and `dexraflow owners pick` (also `/owners pick`) lets you tick the reps who
+  get new demo requests and writes them to `rotation_owner_ids` after showing the change and
+  asking. The setup wizard asks "Who should get new demo requests?" the same way.
+- A rep in rules.yaml who is deactivated or removed in the CRM is passed over at run time (the
+  order of the rotation is kept) and the run says so. `dexraflow doctor` warns when
+  `assign_owner` is on with an empty rotation, and when reps in the rotation are deactivated
+  or gone.
 - The guided terminal has a "/" command list: type "/" and the commands open under the input
   line, typing filters them, up and down move, Enter runs, Tab completes and Esc closes. A
   command that needs more asks one question at a time, and one that is not ready here is
@@ -23,6 +31,10 @@ All notable changes to this project are recorded here. The format follows
   requests ready for review and for main; macOS and Windows run when the workflow is started
   by hand. A newer commit cancels the older run, pip downloads are cached, and a change to
   documentation or images runs only the tests that read those files.
+
+### Fixed
+
+- HubSpot owners are read across every page, not only the first 100.
 
 ## [0.3.0] - 2026-11-28
 

@@ -1,5 +1,6 @@
 """The first-run setup: ask for the HubSpot key, the portal id and an optional Slack webhook,
-write .env, then run the setup check.
+write .env, ask who should get new demo requests (from HubSpot's owners list, written to
+rotation_owner_ids in rules.yaml after asking), then run the setup check.
 
   * The key and the webhook are read with hidden input. They are never printed, echoed or
     logged, and never sent anywhere except to HubSpot and Slack by the setup check.
@@ -13,7 +14,7 @@ from __future__ import annotations
 import getpass
 import os
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable
 
 from . import ui
 
@@ -72,8 +73,24 @@ def write_env(path: Path, values: dict[str, str]) -> None:
         pass
 
 
+def pick_owners(ask: Ask, out: Out, crm: Any = None) -> None:
+    """The step "Who should get new demo requests?": read HubSpot's owners with the key just
+    saved, let the user tick reps, and write them to rotation_owner_ids after asking."""
+    from . import owners
+    from .config import rules_path
+    from .crm import get_crm
+    from .crm.base import CRMError
+    try:
+        crm = crm or get_crm("hubspot")
+    except CRMError:
+        out(ui.paint(owners.NOT_CONNECTED, ui.WARN))
+        crm = None
+    if crm is None or owners.pick_and_write(crm, rules_path(), ask=ask, out=out) != 0:
+        out("You can choose them later with `dexraflow owners pick`.")
+
+
 def run(*, ask: Ask = input, secret: Ask = getpass.getpass, out: Out = print, env_path: Path = Path(".env"),
-        check: Callable[[], int] | None = None) -> int | None:
+        check: Callable[[], int] | None = None, owners_step: Callable[[Ask, Out], None] | None = pick_owners) -> int | None:
     """The whole wizard. Returns the setup check's exit code, or None when the user stopped
     before anything was written."""
     out(ui.heading("Welcome to Dexraflow."))
@@ -104,6 +121,12 @@ def run(*, ask: Ask = input, secret: Ask = getpass.getpass, out: Out = print, en
     out(ui.verdict(f"Saved {env_path.resolve()}." + (" Only your user can read it." if os.name != "nt" else ""), ui.GOOD))
     out(f"It holds {', '.join(k for k, v in values.items() if v)}. Writes stay off: ALLOWED_WRITE_PORTALS is not set.")
     out("")
+    if owners_step is not None:
+        try:
+            owners_step(ask, out)
+        except (EOFError, KeyboardInterrupt):
+            out("Stopped choosing reps. rules.yaml was left as it is; `dexraflow owners pick` asks again.")
+        out("")
     out("Checking the setup now. This is read-only.")
     out("")
     if check is None:

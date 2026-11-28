@@ -371,6 +371,62 @@ def check_clock(f: Facts, server_date: str | None, now: datetime | None = None) 
         _line(f, PASS, "Time zone", f"weekends and business hours are judged in {name}, {where}")
 
 
+def _hubspot_owners(http: Any) -> list:
+    """Active, then deactivated owners: id, name and active only (no email is kept)."""
+    from .owners import parse_hubspot
+    token = os.environ.get("HUBSPOT_ACCESS_TOKEN") or ""
+    out: list = []
+    for archived in (False, True):
+        after = None
+        while True:
+            params: dict[str, Any] = {"limit": 100, "archived": "true" if archived else "false"}
+            if after:
+                params["after"] = after
+            r = _hubspot(http, "GET", "/crm/v3/owners", params=params, headers={"Authorization": f"Bearer {token}"})
+            if r.status_code != 200:
+                raise RuntimeError(f"HTTP {r.status_code}")
+            j = r.json() or {}
+            out += [o for o in parse_hubspot(j.get("results", []), active=not archived) if o.id not in {x.id for x in out}]
+            after = (j.get("paging") or {}).get("next", {}).get("after")
+            if not after:
+                break
+    return out
+
+
+def check_rotation(f: Facts, http: Any, network: bool) -> None:
+    """Who gets new demo requests: warn when assign_owner is on with nobody to assign, and when
+    every rep in the rotation is deactivated or no longer in HubSpot."""
+    rules = f.rules or {}
+    mode = (rules.get("actions") or {}).get("assign_owner", "off")
+    rotation = [str(x) for x in rules.get("rotation_owner_ids") or []]
+    pick = "Run `dexraflow owners pick` to choose who gets new demo requests."
+    if not rotation:
+        if mode in ("suggest", "auto"):
+            fallback = rules.get("fallback_owner_id")
+            _line(f, WARN, "Rotation", f"rotation_owner_ids is empty while assign_owner is {mode}, so "
+                  + (f"every new request goes to fallback_owner_id ({fallback})." if fallback else "no owner can be assigned."),
+                  cause="No reps are listed under rotation_owner_ids in rules.yaml.", fix=pick)
+        return
+    if not network or f.crm != "hubspot" or not f.key_ok or (f.scopes is not None and SCOPE_OWNERS_READ not in f.scopes):
+        return                                   # the owners cannot be read here; the scope check says why
+    try:
+        owners = _hubspot_owners(http)
+    except Exception:                            # noqa: BLE001  (a doctor check never stops the others)
+        _line(f, WARN, "Rotation", "the owners list could not be read, so the reps in rotation_owner_ids were not checked.")
+        return
+    status = {o.id: o.active for o in owners}
+    gone = [o for o in rotation if not status.get(o)]
+    said = ", ".join(f"{o} ({'deactivated' if o in status else 'not in HubSpot'})" for o in gone)
+    if gone and len(gone) == len(rotation):
+        _line(f, WARN, "Rotation", f"every rep in rotation_owner_ids is deactivated or no longer in HubSpot: {said}. "
+              "New requests get no owner from the rotation.", cause="The reps were removed or deactivated in HubSpot.", fix=pick)
+    elif gone:
+        _line(f, WARN, "Rotation", f"{said} {'is' if len(gone) == 1 else 'are'} passed over: deactivated or no longer in "
+              "HubSpot.", cause="The reps were removed or deactivated in HubSpot.", fix=pick)
+    else:
+        _line(f, PASS, "Rotation", f"{ui.plural(len(rotation), 'rep')} {'takes' if len(rotation) == 1 else 'take'} new demo requests in turn.")
+
+
 # ---------------------------------------------------------------- running them
 def examine(*, http: Any = None, send_test: bool = False, ai_probe: Callable[[str], None] | None = probe_ai,
             network: bool = True) -> Facts:
@@ -386,6 +442,7 @@ def examine(*, http: Any = None, send_test: bool = False, ai_probe: Callable[[st
     check_storage(f)
     check_ai(f, ai_probe if network else None)
     check_clock(f, date)
+    check_rotation(f, http, network)
     return f
 
 

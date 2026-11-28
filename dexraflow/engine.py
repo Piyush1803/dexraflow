@@ -56,6 +56,9 @@ class Context:
     notifier: Notifier
     rules: dict
     _owners: dict[str, str] | None = field(default=None, repr=False)
+    _status: dict[str, bool] | None = field(default=None, repr=False)      # owner id -> active; None: not read yet
+    _names: dict[str, str] = field(default_factory=dict, repr=False)       # every owner's name, deactivated ones too
+    skipped_owners: dict[str, str] = field(default_factory=dict, repr=False)   # owner id -> why it was passed over
 
     def owners(self) -> dict[str, str]:
         if self._owners is None:
@@ -66,10 +69,44 @@ class Context:
                 self._owners = {}
         return self._owners
 
+    def owner_status(self) -> dict[str, bool] | None:
+        """{owner id: active} from the CRM, or None when the CRM could not say."""
+        if self._status is None:
+            try:
+                listed = self.crm.owner_list()
+                self._status = {o.id: o.active for o in listed}
+                self._names = {o.id: o.name for o in listed}
+            except CRMError as e:
+                log.warning("could not read the owners list: %s", e)
+                self._status = {}
+        return self._status or None
+
+    def unavailable(self, owner_id: str | None) -> str | None:
+        """Why this owner cannot be given a lead now ("deactivated" or "missing"), or None.
+        When the CRM cannot list its owners, nobody is passed over."""
+        status = self.owner_status()
+        if not owner_id or status is None:
+            return None
+        if owner_id not in status:
+            return "missing"
+        return None if status[owner_id] else "deactivated"
+
+    def _usable(self, owner_id: str | None) -> bool:
+        why = self.unavailable(owner_id)
+        if why:
+            self.skipped_owners[str(owner_id)] = why
+        return why is None
+
+    def configured_unavailable(self) -> dict[str, str]:
+        """Every owner rules.yaml names (rotation, fallback, weekend, after hours) that cannot get leads."""
+        named = [*(self.rules.get("rotation_owner_ids") or []),
+                 *(self.rules.get(k) for k in ("fallback_owner_id", "weekend_owner_id", "after_hours_owner_id"))]
+        return {str(o): why for o in dict.fromkeys(x for x in named if x) if (why := self.unavailable(str(o)))}
+
     def owner_name(self, owner_id: str | None) -> str:
         if not owner_id:
             return "nobody"
-        return self.owners().get(str(owner_id)) or f"owner {owner_id}"
+        return self.owners().get(str(owner_id)) or self._names.get(str(owner_id)) or f"owner {owner_id}"
 
     def link(self, row: dict) -> str:
         label = row.get("email") or row.get("contact_id") or "lead"
@@ -77,17 +114,19 @@ class Context:
         return f"<{url}|{label}>" if url else label
 
     def next_owner(self, exclude: str | None = None) -> str | None:
-        """The rotation entry after the owner Dexraflow assigned last; else the fallback owner."""
+        """The rotation entry after the owner Dexraflow assigned last; else the fallback owner.
+        An owner who is deactivated or no longer in the CRM is passed over (and remembered in
+        `skipped_owners` for the run's output); the order of the rotation does not change."""
         rotation = self.rules.get("rotation_owner_ids") or []
         if rotation:
             last = next(((a.get("after_value") or {}).get("owner_id") for a in self.storage.list_actions()
                          if a["status"] == "applied" and (a.get("after_value") or {}).get("owner_id") in rotation), None)
             start = rotation.index(last) + 1 if last in rotation else 0
             for owner in rotation[start:] + rotation[:start]:
-                if owner != exclude:
+                if owner != exclude and self._usable(owner):
                     return owner
         fallback = self.rules.get("fallback_owner_id")
-        return fallback if fallback and fallback != exclude else None
+        return fallback if fallback and fallback != exclude and self._usable(fallback) else None
 
     def routed_owner(self, lead: dict) -> str | None:
         """The weekend or after-hours owner for this lead, if rules.yaml names one."""
@@ -96,10 +135,12 @@ class Context:
             return None
         local = start.astimezone(ZoneInfo(self.rules.get("timezone") or "UTC"))
         if local.weekday() >= 5 and self.rules.get("weekend_owner_id"):
-            return self.rules["weekend_owner_id"]
+            owner = self.rules["weekend_owner_id"]
+            return owner if self._usable(owner) else None             # passed over: the rotation decides
         in_hours = local.weekday() < 5 and self.rules["business_hours_start"] <= local.hour < self.rules["business_hours_end"]
         if not in_hours and self.rules.get("after_hours_owner_id"):
-            return self.rules["after_hours_owner_id"]
+            owner = self.rules["after_hours_owner_id"]
+            return owner if self._usable(owner) else None
         return None
 
 
@@ -202,7 +243,8 @@ class Engine:
         run would do], "skipped": [checks the CRM connector cannot support, and why],
         "skipped_items": [sources and leads left out because something outside failed],
         "attention": [earlier actions that failed or were interrupted], "resent": number of
-        kept messages delivered}."""
+        kept messages delivered, "owners_passed_over": {owner id: "deactivated" | "missing"}
+        for owners rules.yaml names who cannot be given leads}."""
         now = now or utcnow()
         self.ctx.storage.check()             # storage must work before anything is read or changed
         report: dict[str, Any] = {"leads": [], "acted": [], "would": [], "skipped": [], "skipped_items": [],
@@ -235,6 +277,7 @@ class Engine:
                 report["skipped_items"].append(skip("lead", lead["email"], e))
         if report["skipped_items"] and not dry_run:
             self._tell_skipped(report["skipped_items"])
+        report["owners_passed_over"] = {**self.ctx.configured_unavailable(), **self.ctx.skipped_owners}
         return report
 
     def _backfilled(self, lead: dict) -> bool:
