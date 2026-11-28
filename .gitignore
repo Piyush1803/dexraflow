@@ -43,6 +43,6 @@ demo.gif
 *.key
 reports/
 logs/
-# audit reports written with --html hold contact data, whatever their name; the page sources in docs stay tracked
-*.html
-!docs/**/*.html
+# audit reports written with --html hold contact data
+audit*.html
+*report*.html
