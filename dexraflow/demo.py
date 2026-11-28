@@ -6,8 +6,11 @@ fictional and every address ends in example.com.
 """
 from __future__ import annotations
 
+import re
 import shutil
+import sys
 import tempfile
+import textwrap
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable
@@ -25,6 +28,60 @@ from .storage import SqliteStorage
 from .suggest import find_proposals, format_proposal
 
 OWNERS = {"101": "Riley Example", "102": "Sam Sample", "103": "Jo Placeholder"}
+SLACK_PREFIX = "   [slack] "
+MAX_WIDTH = 100                  # wider terminals still get lines short enough to read
+
+
+# ---------------------------------------------------------------- fitting the output to the terminal
+def slack_text(text: str) -> str:
+    """A Slack message as plain words: *bold* loses its asterisks, <link|label> becomes the
+    label, <@U0123ABCD> becomes @U0123ABCD. Code in backticks stays as it is."""
+    text = re.sub(r"<(?:https?://|mailto:)[^|>]*\|([^>]*)>", r"\1", text)
+    text = re.sub(r"<@([A-Z0-9]+)>", r"@\1", text)
+    return re.sub(r"(?<![\w*])\*([^*\n]+)\*(?![\w*])", r"\1", text)
+
+
+class DemoSlack(ConsoleNotifier):
+    """What would go to Slack, printed as plain words in the terminal."""
+
+    def send(self, text: str, card: dict | None = None, to: str | None = None) -> bool:
+        self.out(self.prefix + slack_text(text))
+        return True
+
+
+def terminal_width() -> int | None:
+    """The width to wrap to when the output is a terminal (with or without --plain), else None:
+    a file or a pipe keeps whole lines."""
+    try:
+        if not sys.stdout.isatty():
+            return None
+    except (AttributeError, ValueError):
+        return None
+    return min(shutil.get_terminal_size((80, 24)).columns, MAX_WIDTH)
+
+
+def wrap_line(line: str, width: int) -> list[str]:
+    """`line` in pieces shorter than `width` (one column short, so the terminal never wraps it
+    itself). A piece after the first is indented under the text: under the message for a
+    [slack] line, two more spaces than the line's own indent otherwise."""
+    visible = ui.strip(line)
+    if len(visible) < width:
+        return [line]
+    indent = len(visible) - len(visible.lstrip(" "))
+    hang = len(SLACK_PREFIX) if visible.startswith(SLACK_PREFIX) else indent + 2
+    return textwrap.wrap(visible, width - 1, subsequent_indent=" " * min(hang, width // 2),
+                         break_long_words=True, break_on_hyphens=False) or [""]
+
+
+def fitted(out: Callable[[str], None], width: int | None) -> Callable[[str], None]:
+    if not width:
+        return out
+
+    def write(text: str = "") -> None:
+        for line in str(text).split("\n"):
+            for piece in wrap_line(line, width):
+                out(piece)
+    return write
 RULES_ON = [("rotation_owner_ids", ["101", "102", "103"]), ("fallback_owner_id", "101"),
             ("actions.create_contact", "auto"), ("actions.assign_owner", "auto"),
             ("actions.remind_owner", "auto"), ("actions.escalate", "suggest")]
@@ -96,9 +153,12 @@ def _audit_world(now: datetime) -> tuple[MemoryCRM, MemorySource]:
     return crm, source
 
 
-def run_demo(out: Callable[[str], None] = print, now: datetime | None = None, short: bool = False) -> int:
-    """`short` stops after step 3 (report, act, approve and undo): the part the README recording shows."""
+def run_demo(out: Callable[[str], None] = print, now: datetime | None = None, short: bool = False,
+             width: int | None = None) -> int:
+    """`short` stops after step 3 (report, act, approve and undo): the part the README recording shows.
+    `width`: wrap every line to fit a terminal that many columns wide (None: whole lines)."""
     now = now or datetime.now(timezone.utc)
+    out = fitted(out, width)
     tmp = Path(tempfile.mkdtemp(prefix="dexraflow-demo-"))
     try:
         return _demo(out, now, tmp, short)
@@ -118,7 +178,7 @@ def _demo(out: Callable[[str], None], now: datetime, tmp: Path, short: bool = Fa
     _live_leads(crm, source, now)
 
     def engine() -> Engine:
-        ctx = Context(crm, storage, ConsoleNotifier(out, prefix="   [slack] "), load_rules(rules_path))
+        ctx = Context(crm, storage, DemoSlack(out, prefix=SLACK_PREFIX), load_rules(rules_path))
         return Engine(ctx, [source])
 
     steps = ["1. Every write starts off: a run only reports", "2. Turn the rules on, then run again",

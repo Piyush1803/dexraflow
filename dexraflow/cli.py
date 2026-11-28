@@ -545,8 +545,8 @@ def _plain_output() -> None:
 
 def _dispatch(a: argparse.Namespace) -> int:
     if a.command == "demo":
-        from .demo import run_demo
-        return run_demo(short=a.short)
+        from .demo import run_demo, terminal_width
+        return run_demo(short=a.short, width=terminal_width())
     if a.command == "doctor":
         from . import doctor
         code = doctor.run(send_test=a.send_test)

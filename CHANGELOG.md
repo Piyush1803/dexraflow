@@ -49,6 +49,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- `dexraflow demo` fits the terminal: every line wraps to its width (up to 100 columns), the
+  Slack messages read as plain words without Slack's asterisks, and output to a file or a
+  pipe keeps whole lines.
 - The Slack card for an undo shows the owner going back (Riley Example → Nobody) and no
   waiting time.
 - A run with nothing new to do says so and lists the requests still waiting on a person,
