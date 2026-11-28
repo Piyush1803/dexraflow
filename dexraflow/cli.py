@@ -17,6 +17,7 @@
 
 Add --debug to any command to see the technical details of an error (secrets stay masked),
 --plain for plain text without colour, and --mask to hide the middle of email addresses.
+--no-banner leaves out the welcome banner of the home screen.
 
 Every action is "off" until rules.yaml turns it on, so `run` only reports at first.
 
@@ -364,8 +365,9 @@ def _parser() -> argparse.ArgumentParser:
     ap.add_argument("--debug", action="store_true", help="show the technical details of an error (secrets stay masked)")
     ap.add_argument("--plain", action="store_true", help="plain text: no colour and no symbols")
     ap.add_argument("--mask", action="store_true", help="hide the middle of email addresses, for screenshots and recordings")
+    ap.add_argument("--no-banner", action="store_true", help="leave out the welcome banner")
     common = argparse.ArgumentParser(add_help=False)
-    for flag in ("--debug", "--plain", "--mask"):
+    for flag in ("--debug", "--plain", "--mask", "--no-banner"):
         common.add_argument(flag, action="store_true", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
     sub = ap.add_subparsers(dest="command", required=True)
 
@@ -481,7 +483,7 @@ def _dispatch(a: argparse.Namespace) -> int:
                    scorecard=weekly(engine.ctx.storage, engine.ctx.rules))
 
 
-GLOBAL_FLAGS = ("--debug", "--plain", "--mask")
+GLOBAL_FLAGS = ("--debug", "--plain", "--mask", "--no-banner")
 
 
 def _debug(a: argparse.Namespace | None = None, argv: list[str] | None = None) -> bool:
@@ -522,6 +524,8 @@ def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     _plain_output()
     ui.configure(plain="--plain" in argv, mask="--mask" in argv)
+    from . import banner
+    banner.configure(enabled="--no-banner" not in argv)
     try:
         if not [x for x in argv if x not in GLOBAL_FLAGS] and interactive():
             load_dotenv()

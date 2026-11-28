@@ -16,7 +16,7 @@ import shlex
 from pathlib import Path
 from typing import Any, Callable
 
-from . import __version__, ui
+from . import __version__, banner, ui
 
 Ask = Callable[[str], str]
 Out = Callable[[str], None]
@@ -74,14 +74,26 @@ def status_line(parts: list[tuple[str, str]]) -> str:
 
 
 # ---------------------------------------------------------------- screens
-def screen(status: str) -> list[str]:
-    title = ui.paint("Dexraflow", ui.INFO, bold=True) + " " + ui.dim(__version__) if ui.colour_on() else f"Dexraflow {__version__}"
-    lines = [title, status, ""]
+def menu_items() -> list[str]:
+    lines = []
     for n, (name, text, label, _) in enumerate(MENU, 1):
         tag = ui.paint(label, ui.WARN if label == CHANGES else None) if label else ""
         lines.append(f"  {n}  {name:<10}  {text:<42}  {tag}".rstrip())      # fits 80 columns
-    lines += ["", "Type a number or a command name. /help for help, /quit to leave."]
     return lines
+
+
+def screen(status: str) -> list[str]:
+    title = ui.paint("Dexraflow", ui.INFO, bold=True) + " " + ui.dim(__version__) if ui.colour_on() else f"Dexraflow {__version__}"
+    return [title, status, ""] + menu_items() + ["", "Type a number or a command name. /help for help, /quit to leave."]
+
+
+def first_screen(status: str) -> list[str]:
+    """The first screen of a session: the welcome banner (on a terminal, once) and the menu,
+    or the ordinary screen when the banner is not shown."""
+    shown: list[str] = []
+    if banner.show_once(shown.append, status=status):
+        return shown + [""] + menu_items()
+    return screen(status)
 
 
 def help_lines() -> list[str]:
@@ -128,7 +140,7 @@ def choose(text: str) -> list[str] | None:
 
 
 def menu(*, run: Runner, ask: Ask = input, out: Out = print, status: Callable[[], str]) -> int:
-    for line in screen(status()):
+    for line in first_screen(status()):
         out(line)
     while True:
         try:
@@ -172,6 +184,7 @@ def start(*, run: Runner, ask: Ask = input, secret: Ask = getpass.getpass, out: 
     """`dexraflow` with no arguments: the wizard when there is no .env, then the menu."""
     if not env_path.exists():
         from . import setup_wizard
+        banner.show_once(out)                        # once per session: here, before the wizard
         if setup_wizard.run(ask=ask, secret=secret, out=out, env_path=env_path, check=check) is None:
             return 1
         out("")

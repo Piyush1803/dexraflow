@@ -26,7 +26,7 @@ _SYMBOLS = {GOOD: "✔", WARN: "▲", BAD: "✘", INFO: "›"}
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 EMAIL = re.compile(r"([A-Za-z0-9._%+-]+)@([A-Za-z0-9.-]+\.[A-Za-z]{2,24})")
 
-_state: dict[str, Any] = {"colour": False, "mask": False, "streams": None}
+_state: dict[str, Any] = {"colour": False, "mask": False, "streams": None, "terminal": False}
 
 
 # ---------------------------------------------------------------- mode
@@ -44,6 +44,10 @@ def configure(plain: bool = False, mask: bool = False, stream: Any = None) -> No
     """Set the output mode for this process. Call `restore()` when done."""
     stream = stream or sys.stdout
     _state["colour"] = wants_colour(stream, plain)
+    try:
+        _state["terminal"] = bool(stream.isatty()) and not plain      # a terminal, whatever NO_COLOR says
+    except (AttributeError, ValueError):
+        _state["terminal"] = False
     _state["mask"] = mask
     if _state["colour"] and os.name == "nt":
         try:                                     # an old Windows console needs telling about colour codes
@@ -60,11 +64,16 @@ def restore() -> None:
     """Undo `configure`: plain text, no masking, the original streams."""
     if _state["streams"] is not None:
         sys.stdout, sys.stderr = _state["streams"]
-    _state.update(colour=False, mask=False, streams=None)
+    _state.update(colour=False, mask=False, streams=None, terminal=False)
 
 
 def colour_on() -> bool:
     return bool(_state["colour"])
+
+
+def on_terminal() -> bool:
+    """The output is a terminal and --plain was not given (colour may still be off: NO_COLOR)."""
+    return bool(_state["terminal"])
 
 
 # ---------------------------------------------------------------- masking
