@@ -42,6 +42,7 @@ and one undone.
   - [Ask](#ask)
   - [Audit](#audit)
   - [Promises](#promises)
+- [Who gets the lead](#who-gets-the-lead)
 - [What works today](#what-works-today)
 - [What is planned](#what-is-planned)
 - [Install and first run](#install-and-first-run)
@@ -213,6 +214,21 @@ first declared set; see [docs/promises.md](docs/promises.md).
 The generic checks exist as a tested library. They are not yet run on a schedule, and their
 findings are not yet posted anywhere.
 
+## Who gets the lead
+
+- New demo requests go to the reps you choose, taking turns through the list
+  (`rotation_owner_ids` in rules.yaml). Choose them during the setup, or later with
+  `dexraflow owners pick`; `dexraflow owners` lists your HubSpot owners with their IDs, so
+  nobody has to type an ID.
+- When `assign_owner` is on, the rep whose turn it is becomes the contact's owner in HubSpot
+  (with `suggest`, after you approve it). Requests at the weekend or after hours go to
+  `weekend_owner_id` or `after_hours_owner_id` when those are set, and with nobody in the
+  list, to `fallback_owner_id`.
+- A rep who is deactivated or removed in HubSpot is passed over, and the run says so.
+- If the owner has not replied after `reply_window_minutes` (60), `remind_owner` reminds
+  them. After `escalate_after_minutes` (120), `escalate` tells the manager and gives the
+  request to the next rep in turn.
+
 ## What works today
 
 "Works" means it is built and tested. "Experimental" means it is built and passes its tests
@@ -232,6 +248,7 @@ and is tested, but no command runs it yet.
 | `dexraflow suggest` | Works | Plain code, no AI. |
 | `dexraflow ask` | Experimental | Needs your own Anthropic key. The project's tests use a stand-in model, not a live one. |
 | `dexraflow connector` (`list`, `new`, `check`) | Works | `new` and `check` need a clone of the repository. |
+| `dexraflow owners` and `dexraflow owners pick` | Works | Lists owners (name, ID, active), never their emails; `pick` writes `rotation_owner_ids` after asking. |
 | `dexraflow report-bug` | Works | Holds no keys, account ids or lead data. |
 | `dexraflow rules init` | Works | Never overwrites a rules.yaml. |
 | Promise checks | Library only | Tested; not yet run on a schedule. |
@@ -256,6 +273,7 @@ These are plans, not features. None of them exists in the code today, and there 
 - **A local dashboard** to see the same results in a browser on your machine.
 - **A Salesforce connector.**
 - **A hosted version is planned,** for teams that would rather not run it themselves.
+- **Assignment by territory, company size or capacity,** beyond taking turns through a list.
 - **More connectors,** each one only once it has been asked for at least twice.
 
 ## Install and first run
@@ -283,8 +301,9 @@ Then:
 
 1. **Connect HubSpot.** Run `dexraflow` in the folder you will work from. With no `.env`
    there, it asks for your HubSpot access token (hidden as you type), your portal id and,
-   if you want one, a Slack webhook, writes `.env` readable only by you, and runs the setup
-   check. It never switches writes on.
+   if you want one, a Slack webhook, and writes `.env` readable only by you. Then it asks who
+   should get new demo requests, from your HubSpot owners (it writes them to rules.yaml only
+   after asking), and runs the setup check. It never switches writes on.
 2. **See it work on made-up data:** `dexraflow demo --short`.
 3. **Look back at what was lost:** list your demo form's id under `hubspot_form_ids` and your
    own domains under `audit.internal_domains` in rules.yaml (a clone has one; elsewhere,
@@ -337,6 +356,8 @@ and the write guard allow it.
 | `dexraflow doctor` | `/doctor` | Check the setup. |
 | `dexraflow apply <id>` | `/apply` | Do a suggested or blocked action. |
 | `dexraflow undo <id>` | `/undo` | Put back the previous owner. |
+| `dexraflow owners` | `/owners` | The CRM's owners: name, ID and whether active. |
+| `dexraflow owners pick` | `/owners pick` | Choose who gets new demo requests. |
 | `dexraflow connector list` | `/connector list` | The connectors and their status. |
 | `dexraflow connector check <name>` | `/connector check` | Check a connector against its contract. |
 | `dexraflow connector new <name> --type crm|source|notifier` | `/connector new` | Scaffold a new connector. |
@@ -363,6 +384,7 @@ and the write guard allow it.
 | `dexraflow connector list` | | The connectors and their status. |
 | `dexraflow connector new <name>` | `--type crm\|source\|notifier` | Scaffold a connector. Needs a clone. |
 | `dexraflow connector check <name>` | | Run its contract tests and promise checks. Needs a clone. |
+| `dexraflow owners` | `pick` | The CRM's owners: name, ID and whether active. `pick` chooses who gets new demo requests and writes `rotation_owner_ids` (after asking). |
 | `dexraflow report-bug` | | A summary that is safe to paste into an issue. |
 | `dexraflow rules init` | | Write the default rules.yaml to this folder. |
 

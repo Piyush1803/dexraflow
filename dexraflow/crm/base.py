@@ -66,6 +66,19 @@ class CRM(Connector, ABC):
         Writes: no.
         """
 
+    def owner_list(self) -> list:
+        """Every owner with whether it is active, for picking reps and skipping removed ones.
+
+        Input: none.
+        Output: a list of owners.Owner (id, display name, active). No email address.
+                By default every owner from `owners` counts as active; a CRM that knows about
+                deactivated owners overrides this.
+        Errors: CRMError as for `owners`.
+        Writes: no.
+        """
+        from ..owners import Owner
+        return [Owner(str(k), v, True) for k, v in self.owners().items()]
+
     @abstractmethod
     def contacts_created_between(self, since: datetime, until: datetime) -> list[dict]:
         """Contacts created in a time window.

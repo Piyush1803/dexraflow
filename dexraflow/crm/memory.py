@@ -20,6 +20,7 @@ class MemoryCRM(CRM):
                  writes_allowed: bool = True, missing_scopes: tuple[str, ...] = ()):
         self.account_id = account_id
         self._owners = dict(owners or {})
+        self.inactive_owners: set[str] = set()     # deactivated in the CRM: still listed, not given leads
         self.writes_allowed, self.missing_scopes = writes_allowed, set(missing_scopes)
         self.contacts: dict[str, dict] = {}
         self.engagements: dict[str, list[dict]] = {}
@@ -50,7 +51,11 @@ class MemoryCRM(CRM):
 
     # -- reads ------------------------------------------------------------------
     def owners(self) -> dict[str, str]:
-        return dict(self._owners)
+        return {k: v for k, v in self._owners.items() if k not in self.inactive_owners}
+
+    def owner_list(self) -> list:
+        from ..owners import Owner
+        return [Owner(str(k), v, str(k) not in self.inactive_owners) for k, v in self._owners.items()]
 
     def deals_for(self, contact_ids: list[str]) -> dict[str, list[dict]]:
         return {str(c): [dict(d) for d in self.deals[str(c)]] for c in contact_ids if self.deals.get(str(c))}

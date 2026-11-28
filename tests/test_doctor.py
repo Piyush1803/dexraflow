@@ -27,6 +27,17 @@ def details(status=200, body=None):
             "response": {"status": status, "json": body if body is not None else {"portalId": 424242}}}
 
 
+def owners(active=(("101", "Riley"),), archived=()):
+    """The two read-only owner calls: active owners, then deactivated ones. Each owner has an
+    email here, as HubSpot sends one; the doctor must never print it."""
+    def page(rows, flag):
+        return {"request": {"method": "GET", "url": "/crm/v3/owners"},
+                "response": {"status": 200, "json": {"results": [
+                    {"id": i, "firstName": n, "lastName": "Example", "email": f"{n.lower()}.rep@example.com", "archived": flag}
+                    for i, n in rows]}}}
+    return [page(active, False), page(archived, True)]
+
+
 SLACK_HEAD = {"request": {"method": "HEAD", "url": "https://hooks.slack.com/"}, "response": {"status": 200, "json": {}}}
 
 
@@ -73,14 +84,15 @@ def test_with_no_keys_it_fails_helpfully_and_touches_nothing(monkeypatch, tmp_pa
 
 
 def test_a_good_setup_passes_and_checks_each_scope(setup):
-    code, text, http = check([token_info()])
+    code, text, http = check([token_info(), *owners()])
     assert code == 0 and not lines(text, "fail") and text.startswith("Ready")
     assert text.splitlines()[-1] == "Next: dexraflow run --dry-run  (see what a run would do without changing anything)"
     for scope in ALL:
         assert f"PASS  HubSpot scope {scope}: is granted" in text
     assert "PASS  HubSpot key: is valid" in text and "in step with HubSpot's clock" in text
     assert "Europe/Berlin" in text and TOKEN not in text
-    assert [c["method"] for c in http.calls] == ["POST"]                    # one read-only question to HubSpot
+    assert [c["method"] for c in http.calls] == ["POST", "GET", "GET"]      # read-only questions to HubSpot
+    assert "PASS  Rotation: 1 rep takes new demo requests in turn." in text and "@example.com" not in text
 
 
 def test_only_the_scopes_for_switched_on_features_are_asked_for(setup):
@@ -129,16 +141,16 @@ def test_hubspot_down_is_reported_as_unavailable(setup, monkeypatch):
 
 def test_slack_is_only_reached_never_posted_to_unless_asked(setup, monkeypatch):
     monkeypatch.setenv("SLACK_WEBHOOK_URL", HOOK)
-    code, text, http = check([token_info(), SLACK_HEAD])
+    code, text, http = check([token_info(), SLACK_HEAD, *owners()])
     assert code == 0 and "PASS  Slack: hooks.slack.com answers" in text and "--send-test" in text
-    assert [c["method"] for c in http.calls] == ["POST", "HEAD"] and "y" * 24 not in text
+    assert [c["method"] for c in http.calls] == ["POST", "HEAD", "GET", "GET"] and "y" * 24 not in text
     assert all("hooks.slack.com/services" not in c["url"] for c in http.calls)     # the webhook itself was not used
     sent = {"request": {"method": "POST", "url": "hooks.slack.com/services", "json_contains": {"text": doctor.TEST_MESSAGE}},
             "response": {"status": 200}}
-    code, text, _ = check([token_info(), sent], send_test=True)
+    code, text, _ = check([token_info(), sent, *owners()], send_test=True)
     assert code == 0 and "PASS  Slack: took the test message" in text
     revoked = {**sent, "response": {"status": 404}}
-    code, text, _ = check([token_info(), revoked], send_test=True)
+    code, text, _ = check([token_info(), revoked, *owners()], send_test=True)
     assert code == 1 and "FAIL  Slack: rejected the webhook (HTTP 404). [DX203]" in text and "y" * 24 not in text
 
 
@@ -234,3 +246,26 @@ def test_limits_are_listed_before_a_run_in_plain_words(setup, monkeypatch):
                                 "No HubSpot form fills are read: `hubspot_form_ids` in rules.yaml is empty."]
     f.writes_allowed, f.rules["hubspot_form_ids"] = True, ["form-1"]
     assert doctor.limits(f) == []
+
+
+# ---------------------------------------------------------------- who gets new demo requests
+def test_it_warns_when_assign_owner_is_on_with_an_empty_rotation(setup):
+    (setup / "rules.yaml").write_text("timezone: Europe/Berlin\nrotation_owner_ids: []\nactions:\n  assign_owner: suggest\n",
+                                      encoding="utf-8")
+    code, text, http = check([token_info()])                             # nothing to look up: no owner call
+    assert code == 0 and "WARN  Rotation: rotation_owner_ids is empty while assign_owner is suggest, so no owner can be assigned." in text
+    assert "Fix: Run `dexraflow owners pick`" in text
+    (setup / "rules.yaml").write_text("timezone: Europe/Berlin\nrotation_owner_ids: []\n", encoding="utf-8")
+    code, text, _ = check([token_info()])                                # assign_owner off: no warning
+    assert "Rotation" not in text
+
+
+def test_it_warns_when_every_rep_in_the_rotation_is_deactivated_or_gone(setup):
+    (setup / "rules.yaml").write_text("timezone: Europe/Berlin\nrotation_owner_ids: [101, 999]\nactions:\n  assign_owner: auto\n",
+                                      encoding="utf-8")
+    code, text, _ = check([token_info(), *owners(active=[("102", "Sam")], archived=[("101", "Riley")])])
+    assert "WARN  Rotation: every rep in rotation_owner_ids is deactivated or no longer in HubSpot: " \
+           "101 (deactivated), 999 (not in HubSpot)." in text
+    assert "@example.com" not in text and "riley.rep" not in text
+    code, text, _ = check([token_info(), *owners(active=[("101", "Riley")])])
+    assert "WARN  Rotation: 999 (not in HubSpot) is passed over: deactivated or no longer in HubSpot." in text

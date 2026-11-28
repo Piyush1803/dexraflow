@@ -56,7 +56,7 @@ def test_the_wizard_writes_only_what_was_typed_for_the_owner_only_and_never_show
         checked.append((os.environ.get("HUBSPOT_ACCESS_TOKEN") == TOKEN, os.environ.get("HUBSPOT_PORTAL_ID")))
         from dexraflow import doctor
         return doctor.run(http=FakeHTTP([token_info()]), ai_probe=None, out=out.append)
-    code = setup_wizard.run(ask=ask, secret=secret, out=out.append, env_path=tmp_path / ".env", check=check)
+    code = setup_wizard.run(ask=ask, secret=secret, out=out.append, env_path=tmp_path / ".env", check=check, owners_step=None)
     logs.setup(to_file=False)
     env = tmp_path / ".env"
     assert code == 0 and checked == [(True, "424242")]
@@ -76,7 +76,7 @@ def test_the_wizard_keeps_the_slack_webhook_secret_and_checks_its_form(monkeypat
     monkeypatch.chdir(tmp_path)
     out = []
     code = setup_wizard.run(ask=answers("424242"), secret=answers(TOKEN, "hooks.slack.com/not-a-url", HOOK),
-                            out=out.append, env_path=tmp_path / ".env", check=lambda: 0)
+                            out=out.append, env_path=tmp_path / ".env", check=lambda: 0, owners_step=None)
     assert code == 0
     assert (tmp_path / ".env").read_text(encoding="utf-8").splitlines() == [
         f"HUBSPOT_ACCESS_TOKEN={TOKEN}", "HUBSPOT_PORTAL_ID=424242", f"SLACK_WEBHOOK_URL={HOOK}"]
@@ -89,7 +89,7 @@ def test_stopping_the_wizard_writes_nothing(monkeypatch, tmp_path):
     for secret, ask in ((answers(EOFError()), answers()), (answers(TOKEN), answers(KeyboardInterrupt())),
                         (answers("", "", ""), answers())):                 # three empty keys in a row
         out = []
-        assert setup_wizard.run(ask=ask, secret=secret, out=out.append, env_path=tmp_path / ".env", check=lambda: 0) is None
+        assert setup_wizard.run(ask=ask, secret=secret, out=out.append, env_path=tmp_path / ".env", check=lambda: 0, owners_step=None) is None
         assert "Nothing was written." in "\n".join(out) and not (tmp_path / ".env").exists()
     assert list(tmp_path.iterdir()) == []
 
@@ -168,7 +168,8 @@ def test_dexraflow_alone_starts_the_wizard_then_the_menu(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     out, ran = [], []
     code = home.start(run=lambda a: ran.append(a) or 0, ask=answers("424242", "1", "/quit"), secret=answers(TOKEN, ""),
-                      out=out.append, env_path=tmp_path / ".env", http=FakeHTTP([token_info()]), check=lambda: 0)
+                      out=out.append, env_path=tmp_path / ".env", http=FakeHTTP([token_info()]), check=lambda: 0,
+                      owners_step=None)
     text = "\n".join(out)
     assert code == 0 and ran == [["demo"]] and (tmp_path / ".env").exists()
     assert "Welcome to Dexraflow." in text and "HubSpot connected | writes off | Slack not set" in text and TOKEN not in text

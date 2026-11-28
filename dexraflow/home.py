@@ -287,12 +287,14 @@ def menu(*, run: Runner, ask: Ask = input, out: Out = print, status: Callable[[]
 
 
 def start(*, run: Runner, ask: Ask = input, secret: Ask = getpass.getpass, out: Out = print,
-          env_path: Path = Path(".env"), http: Any = None, check: Callable[[], int] | None = None) -> int:
+          env_path: Path = Path(".env"), http: Any = None, check: Callable[[], int] | None = None,
+          owners_step: Any = "default") -> int:
     """`dexraflow` with no arguments: the wizard when there is no .env, then the palette or the menu."""
     if not env_path.exists():
         from . import setup_wizard
         banner.show(out)                             # before the wizard; the home screen draws it again after
-        if setup_wizard.run(ask=ask, secret=secret, out=out, env_path=env_path, check=check) is None:
+        step = setup_wizard.pick_owners if owners_step == "default" else owners_step
+        if setup_wizard.run(ask=ask, secret=secret, out=out, env_path=env_path, check=check, owners_step=step) is None:
             return 1
         out("")
     hubspot = hubspot_status(http)                   # once: it is a call to HubSpot

@@ -150,9 +150,27 @@ class HubSpotCRM(CRM):
 
     # -- reads ------------------------------------------------------------------
     def owners(self) -> dict[str, str]:
-        rows = self._call("GET", f"{API}/crm/v3/owners", params={"limit": 100}).get("results", [])
-        return {str(o["id"]): " ".join(x for x in (o.get("firstName"), o.get("lastName")) if x) or f"owner {o['id']}"
-                for o in rows}
+        """The active owners: {id: name}."""
+        return {o.id: o.name for o in self._owner_pages(archived=False)}
+
+    def owner_list(self) -> list:
+        """Active owners, then deactivated ones (HubSpot lists those with archived=true)."""
+        active = self._owner_pages(archived=False)
+        seen = {o.id for o in active}
+        return active + [o for o in self._owner_pages(archived=True) if o.id not in seen]
+
+    def _owner_pages(self, archived: bool) -> list:
+        from ..owners import parse_hubspot
+        out, after = [], None
+        while True:
+            params: dict[str, Any] = {"limit": 100, "archived": "true" if archived else "false"}
+            if after:
+                params["after"] = after
+            j = self._call("GET", f"{API}/crm/v3/owners", params=params)
+            out += parse_hubspot(j.get("results", []), active=not archived)     # id and name only; no email is kept
+            after = j.get("paging", {}).get("next", {}).get("after")
+            if not after:
+                return out
 
     @staticmethod
     def _contact(c: dict) -> dict:
