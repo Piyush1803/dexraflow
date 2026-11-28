@@ -7,12 +7,12 @@ from dexraflow import checks
 from dexraflow.checks.base import Check
 from dexraflow.config import load_rules
 from dexraflow.engine import BLOCKED, ActionError
-from tests.conftest import NOW, ROOT, ago
+from tests.conftest import DEFAULT_RULES, NOW, ROOT, ago
 
 
 # ---------------------------------------------------------------- safe by default
 def test_every_write_is_off_by_default(world):
-    world.rules = load_rules(world.rules_path)                     # the shipped rules.yaml, untouched
+    world.rules = load_rules(world.rules_path)                     # the packaged default rules, untouched
     cid = world.lead("stuck@example.com", 45)
     world.lead("lost@example.com", 20, contact=False)
     report = world.run()
@@ -20,7 +20,7 @@ def test_every_write_is_off_by_default(world):
     assert [(w["action"], w["email"], w["mode"]) for w in report["would"]] == [
         ("create_contact", "lost@example.com", "off"), ("assign_owner", "stuck@example.com", "off")]
     assert world.crm.contacts[cid]["owner_id"] is None
-    assert set(load_rules(ROOT / "rules.yaml")["actions"].values()) == {"off"}
+    assert set(load_rules(DEFAULT_RULES)["actions"].values()) == {"off"}
     assert set(load_rules(ROOT / "does-not-exist.yaml")["actions"].values()) == {"off"}
 
 

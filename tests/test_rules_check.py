@@ -16,7 +16,7 @@ def found(text):
 
 
 def test_the_shipped_rules_files_have_no_problems():
-    assert check_rules(ROOT / "rules.yaml") == [] and check_rules(ROOT / "dexraflow" / "default_rules.yaml") == []
+    assert check_rules(ROOT / "dexraflow" / "default_rules.yaml") == [] and check_rules(ROOT / "tests" / "data" / "default_rules.yaml") == []
     assert check_rules(ROOT / "does-not-exist.yaml") == [] and problems("") == []
 
 

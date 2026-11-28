@@ -17,6 +17,9 @@ from dexraflow.storage import SqliteStorage  # noqa: E402
 NOW = datetime(2026, 11, 24, 12, 0, tzinfo=timezone.utc)      # a Tuesday
 OWNERS = {"11": "Riley Example", "22": "Sam Sample", "33": "Jo Placeholder"}
 ROOT = Path(__file__).resolve().parent.parent
+# The packaged default rules, not the repository's rules.yaml: a contributor may have edited
+# their own rules.yaml to try Dexraflow, and the tests must not depend on that.
+DEFAULT_RULES = ROOT / "dexraflow" / "default_rules.yaml"
 
 
 def ago(minutes: float) -> datetime:
@@ -29,7 +32,7 @@ class World:
     def __init__(self, tmp_path: Path):
         self.crm, self.source, self.storage = MemoryCRM(OWNERS, account_id="acct"), MemorySource(), SqliteStorage(tmp_path / "t.db")
         self.rules_path = tmp_path / "rules.yaml"
-        self.rules_path.write_text((ROOT / "rules.yaml").read_text())
+        self.rules_path.write_text(DEFAULT_RULES.read_text(encoding="utf-8"), encoding="utf-8")
         self.rules = load_rules(self.rules_path)
         self.rules.update(rotation_owner_ids=["11", "22"], fallback_owner_id="33", manager_slack_mention="<@MGR>")
         self.rules["actions"] = {k: "auto" for k in self.rules["actions"]}

@@ -54,14 +54,21 @@ def lines(text, status):
     return [x for x in text.splitlines() if x.startswith(status.upper())]
 
 
-def test_with_no_keys_it_fails_helpfully_and_touches_nothing(monkeypatch, tmp_path):
+@pytest.mark.parametrize("ai_installed", [True, False])
+def test_with_no_keys_it_fails_helpfully_and_touches_nothing(monkeypatch, tmp_path, ai_installed):
+    """The same on every contributor's machine, with or without the optional AI package."""
+    import sys
+    import types
     monkeypatch.chdir(tmp_path)
+    monkeypatch.setitem(sys.modules, "anthropic", types.ModuleType("anthropic") if ai_installed else None)   # None: not installed
     code, text, http = check([])
     assert code == 1 and http.calls == []                                   # no key: nothing is called
     assert "FAIL  Setting HUBSPOT_ACCESS_TOKEN: is not set. [DX102]" in text and "dexraflow demo" in text
     assert "Cause:" in text and "Fix:" in text and "TROUBLESHOOTING.md#dx102" in text and "Traceback" not in text
     assert "PASS  Python" in text and text.splitlines()[0] == "Not ready: 2 checks failed."
-    assert "  4 passed, 5 warnings, 2 failed." in text and text.splitlines()[-1].startswith("Next: dexraflow doctor")
+    counts = "  4 passed, 5 warnings, 2 failed." if ai_installed else "  5 passed, 4 warnings, 2 failed."
+    assert counts in text and text.splitlines()[-1].startswith("Next: dexraflow doctor")
+    assert ("WARN  AI key: is not set" in text) == ai_installed and ("PASS  AI key: is not set up" in text) != ai_installed
     assert list(tmp_path.iterdir()) == []                                   # no database, no log, no lock was created
 
 
