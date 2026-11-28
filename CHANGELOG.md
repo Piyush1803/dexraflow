@@ -17,6 +17,13 @@ All notable changes to this project are recorded here. The format follows
 - One list of commands (`dexraflow/commands.py`) feeds the numbered menu, the "/" list, the
   help and the README's command table; a test fails if a CLI command is missing from it.
 
+### Changed
+
+- CI runs on Linux only, with Python 3.12 for draft pull requests and 3.10 to 3.12 for pull
+  requests ready for review and for main; macOS and Windows run when the workflow is started
+  by hand. A newer commit cancels the older run, pip downloads are cached, and a change to
+  documentation or images runs only the tests that read those files.
+
 ## [0.3.0] - 2026-11-28
 
 ### Added

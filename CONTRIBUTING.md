@@ -156,8 +156,11 @@ Changes go through pull requests, not direct pushes to `main`.
 1. Open an issue first for anything larger than a small fix, so we can agree on the approach.
 2. Create a branch from `main`, named as above.
 3. Make your change, with tests.
-4. Run `pytest`, `dexraflow demo` and `dexraflow doctor`. CI runs all three on Linux, macOS
-   and Windows.
+4. Run `pytest`, `dexraflow demo` and `dexraflow doctor`. CI runs all three on Linux: Python
+   3.12 while a pull request is a draft, and 3.10 to 3.12 once it is ready for review and on
+   main. A change to documentation or images only runs the tests that read those files. For
+   a change to paths, terminals or encodings, run the CI workflow by hand ("Run workflow")
+   with "Also run on macOS and Windows" ticked.
 5. Add a `CHANGELOG.md` entry under "Unreleased".
 6. Push and open a pull request. Fill in the template: what changed, why, how it was tested.
 
