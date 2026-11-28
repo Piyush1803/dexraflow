@@ -9,6 +9,7 @@ from datetime import datetime
 from typing import Any
 
 from ..capabilities import ConnectorError
+from ..promises import TYPES
 from .base import LeadSource
 
 
@@ -17,6 +18,7 @@ class HubSpotForms(LeadSource):
     kind = "form"
     status = "official"
     env_vars = ("HUBSPOT_ACCESS_TOKEN", "HUBSPOT_PORTAL_ID")
+    promises = (TYPES["form_to_contact"],)      # a form fill becomes a contact (rules.yaml: form_to_contact_minutes)
 
     def __init__(self) -> None:
         self._labels: dict[str, str] | None = None      # form id -> how it is shown, filled on first use

@@ -8,6 +8,8 @@ connector, a lead source and a notifier. Each declares:
                 "experimental" (not yet confirmed against the real service)
   capabilities  what it can do, from the constants below
   env_vars      the environment variables it reads, for the docs
+  promises      optional: what the tool promises to do, so it can be checked for silent
+                breaks (see promises.py and docs/promises.md)
 
 The engine reads `capabilities` and skips any check or action a connector cannot support,
 and says so, instead of failing half way.
@@ -56,6 +58,15 @@ class Connector:
     status = "experimental"
     capabilities: frozenset[str] = frozenset()
     env_vars: tuple[str, ...] = ()
+    promises: tuple = ()            # Promise objects; empty for a connector that declares none
+
+    def __init_subclass__(cls, **kwargs: object) -> None:
+        """A promise that is not well formed is refused here, when the class is defined,
+        with every problem named. A connector without promises is not affected."""
+        super().__init_subclass__(**kwargs)
+        if cls.__dict__.get("promises"):
+            from .promises import validate_all
+            cls.promises = validate_all(cls.promises, f"the connector {cls.__dict__.get('name') or cls.__name__!r}")
 
     @classmethod
     def supports(cls, *capabilities: str) -> bool:

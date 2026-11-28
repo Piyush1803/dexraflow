@@ -19,6 +19,7 @@ import requests
 
 from .. import http
 from ..capabilities import CRM_ALL, READ_DEALS
+from ..promises import TYPES
 from ..config import allowed_write_accounts
 from ..util import parse_ts
 from .base import CRM, CRMError, MissingScope, WriteRefused
@@ -68,6 +69,9 @@ class HubSpotCRM(CRM):
     status = "official"
     capabilities = CRM_ALL | {READ_DEALS}     # deals are read only by the look-back audit, and are optional
     env_vars = ("HUBSPOT_ACCESS_TOKEN", "HUBSPOT_PORTAL_ID", "ALLOWED_WRITE_PORTALS", "HUBSPOT_APP_DOMAIN")
+    # What HubSpot promises after a form fill (see docs/promises.md). Declarations only: the
+    # windows are the defaults, and rules.yaml still sets the ones the checks use.
+    promises = (TYPES["contact_to_owner"], TYPES["owner_to_reply"])
 
     def __init__(self, token: str, portal_id: str, allowed_writes: set[str] | None = None,
                  app_domain: str = "app.hubspot.com", session: Any = None, timeout: int = 30):

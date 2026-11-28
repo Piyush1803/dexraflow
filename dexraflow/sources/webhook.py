@@ -5,6 +5,7 @@ from datetime import datetime
 from typing import Any
 
 from ..util import parse_ts
+from ..promises import TYPES
 from .base import LeadSource
 
 
@@ -12,6 +13,7 @@ class WebhookLeads(LeadSource):
     name = "webhook"
     status = "official"
     env_vars = ("LEAD_WEBHOOK_SECRET",)
+    promises = (TYPES["form_to_contact"],)      # a lead it receives becomes a contact
 
     def fetch(self, since: datetime, until: datetime, ctx: Any) -> list[dict]:
         out = []
