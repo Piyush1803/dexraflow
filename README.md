@@ -26,6 +26,14 @@ can send a webhook, and reply from HubSpot.<br>
 ## Contents
 
 - [The problem](#the-problem)
+- [How it works](#how-it-works)
+  - [Detect](#detect)
+  - [Act](#act)
+  - [Measure](#measure)
+  - [Suggest](#suggest)
+  - [Ask](#ask)
+  - [Audit](#audit)
+  - [Promises](#promises)
 
 ## The problem
 
@@ -34,3 +42,155 @@ contact, the contact never gets an owner, or the owner never replies. Every tool
 still reports that it is working, so nobody notices until the lead has gone cold. In a
 third-party study, Clay's September 2026 test of 6,346 demo forms found that about two-thirds
 got no reply ([source](https://www.clay.com/blog/claygent-experiment-speed-to-lead)).
+
+## How it works
+
+```mermaid
+flowchart LR
+    IN["Form fills and webhook leads"] --> D["Detect<br>four checks"]
+    D --> A["Act<br>off, suggest or auto"]
+    A --> M["Measure<br>scorecard"]
+    M --> S["Suggest<br>rule changes from history, no AI"]
+    S --> R["rules.yaml"]
+    Q["Ask<br>rule changes in plain words"] --> R
+    R --> D
+    H[("Past demo requests in HubSpot")] -.-> U["Audit<br>read-only look-back"]
+    U -.->|"history, marked as backfilled"| M
+```
+
+A run (`dexraflow run`, every hour from cron or a scheduler you choose) detects stuck demo
+requests and acts on them as the rules say. The scorecard measures what happened, suggest
+proposes rule changes from that history, and ask changes the rules in plain words. The audit
+is separate: it looks back once, reads only, and changes nothing in your tools.
+
+### Detect
+
+A run follows every demo request from the last `lookback_days` (default 7) and runs four
+checks on each. The clock starts at the form fill, or at the contact's creation when there is
+no form fill.
+
+| Check | A demo request is stuck when | Waits for (rules.yaml, default) | Action it leads to |
+|---|---|---|---|
+| `form_no_contact` | the form was filled in and there is no contact | `form_to_contact_minutes`, 15 | `create_contact` |
+| `no_owner` | the contact has no owner | `grace_minutes_no_owner`, 30 | `assign_owner` |
+| `no_reply_remind` | the contact has an owner but no logged reply | `reply_window_minutes`, 60 | `remind_owner` |
+| `no_reply_escalate` | there is still no logged reply | `escalate_after_minutes`, 120 | `escalate` |
+
+A reply is an email, a call or a meeting logged on the contact in HubSpot. An email from the
+lead does not count. Demo requests come from the HubSpot forms listed under
+`hubspot_form_ids` and from the inbound webhook (`sources` in rules.yaml). Change any of these
+values in rules.yaml, or with `dexraflow suggest` and `dexraflow ask`.
+
+### Act
+
+| Action | What it does | Undo |
+|---|---|---|
+| `create_contact` | Creates the contact from the form fields (email, first and last name, company, job title, phone, website), unless a contact appeared in the meantime. | No |
+| `assign_owner` | Assigns the next rep in `rotation_owner_ids`, or the weekend or after-hours owner when set, or `fallback_owner_id`. It checks first that nobody has set an owner in the meantime. | Yes |
+| `remind_owner` | Creates a task for the owner in HubSpot ("Reply to this demo request") and sends a message. | No |
+| `escalate` | Tells the manager (`manager_slack_mention`) and reassigns the request to the next rep. With nobody to reassign to, it only tells the manager. | Yes, when it reassigned |
+
+Each action has a mode in rules.yaml:
+
+- **off**: report what it would do. Nothing is changed, logged or sent. **Every action starts off.**
+- **suggest**: log the action, send a message, and wait for `dexraflow apply <id>`.
+- **auto**: do it, log it and send a message.
+
+Nothing is written to HubSpot unless the action's rule is on **and** the HubSpot account id is
+listed in `ALLOWED_WRITE_PORTALS` in `.env` (the write guard). The guard also checks that the
+key belongs to that account. `dexraflow undo <id>` puts back the previous owner. Every action is
+recorded once per demo request and check, so nothing is ever done twice, and two runs never
+work at the same time. `dexraflow run --dry-run` reports without changing, logging or sending
+anything. Messages go to Slack when `SLACK_WEBHOOK_URL` is set, and to the terminal otherwise.
+
+### Measure
+
+`dexraflow scorecard` (the last 7 days; `--days` changes that, `--json` prints the numbers):
+
+| Line | What it means |
+|---|---|
+| Demo requests received | Requests that started in the period. |
+| Reached the CRM | How many have a contact, and how many only because Dexraflow created it. |
+| Median time to owner | From the request to the owner being assigned. |
+| Median time to first reply | From the request to the first logged reply. |
+| Answered inside the reply window | Replies within `reply_window_minutes`. |
+| Caught by Dexraflow | Requests with an action done or waiting for approval, and the number of actions. |
+| Still with no logged reply | Requests that have not had a logged reply yet. |
+
+Below that: the same figures by owner and by form, what Dexraflow did, the actions waiting for
+approval, and the requests still without a reply.
+
+### Suggest
+
+`dexraflow suggest` looks at the last 28 days of history with plain code, without AI, and
+proposes a rule change when one of these patterns holds, with the numbers behind it:
+
+- leads that arrive at the weekend, or outside business hours, wait much longer: give them
+  to the rep who answers them best (or leave the choice to you when nobody stands out);
+- one rep answers far fewer leads on time than the rest of a team of three or more: take
+  them out of the rotation;
+- most reminders get no reply before the escalation time: tell the manager sooner;
+- most stuck leads are stuck at one step: let Dexraflow fix that step by itself, or assign
+  an owner sooner.
+
+A pattern needs at least five leads. `dexraflow suggest apply <id>` checks the change
+against the rules schema and refuses risky values, shows the difference in rules.yaml,
+writes only the changed lines and records the change. `dexraflow suggest undo` reverts it,
+and `dexraflow suggest history` lists the changes.
+
+### Ask
+
+`dexraflow ask "remind reps after 30 minutes, not 60"` turns a request in plain words into a
+rule change through an AI model, using your own provider key (`ANTHROPIC_API_KEY`, and
+`pip install "dexraflow[ai]"`).
+
+- **What the model is sent:** your request, the current values of the rules that may be
+  changed, the rules schema, the display names of your reps, and scorecard totals. Never lead
+  or contact data: no emails, names, phone numbers, company names, record ids or form
+  answers. A check on every request stops it if any appears.
+- **Refused before anything is sent:** a request that contains an email address.
+- **Refused after:** an answer that does not fit the rules schema, an owner who is not one of
+  your reps, and a risky result, such as a wait under five minutes, every check off, the
+  manager told before the owner is reminded, or every lead going to one person.
+- **Confirmation:** you see each changed rule before and after, and the difference in
+  rules.yaml, and it is applied only when you answer yes. `dexraflow ask undo` reverts it.
+- The model's answer is never run as code or as a command. Without a key, `ask` explains how
+  to add one and exits with code 2; everything else works without it.
+
+### Audit
+
+`dexraflow audit` looks back over the last 90 days (`--days`, 7 to 365) at what happened to
+demo requests before Dexraflow was installed. It only reads: nothing is changed in your tools
+and nothing is sent. A local history file is kept, and the requests in it are marked as
+backfilled so Dexraflow never acts on them (`--no-save` keeps nothing). An interrupted audit
+continues where it stopped.
+
+The report shows:
+
+- one verdict, and how submissions became people and real requests, after leaving out your
+  own and test addresses (`audit.internal_domains` and `audit.exclude_emails` in rules.yaml);
+- a funnel: real people, in the CRM, got an owner, got a reply;
+- the requests worth following up now, with how long they have waited and a next step;
+- what went wrong, each request counted once: never became a contact, a contact with no
+  owner, no logged reply, owner assigned late (`audit.late_owner_hours`, 24), reply later
+  than the reply window;
+- what happened next to those: later became a deal, contacted another way or late, or no
+  further activity (likely lost);
+- the same by form or source and by month, when there is more than one row (`--details`
+  shows everything);
+- the coverage, including what the audit cannot see (listed in full under Reference, below).
+
+`--html` writes a one-page report and `--csv` the requests to follow up; both contain contact
+data and stay on your machine. `--summary` prints totals only. An estimate of lost value
+appears only when you give your own `--deal-rate` and `--deal-value`.
+
+### Promises
+
+A promise is what a connected tool says it will do: when something goes in (a form fill), what
+should come out (a contact) and within what window. Each connector can declare its promises,
+and four generic checks can test them from ids and times alone, so a tool that is not
+form-to-CRM can be checked for silent breaks too. HubSpot's form, owner and reply path is the
+first declared set; see [docs/promises.md](docs/promises.md).
+
+The generic checks exist as a tested library. They are not yet run on a schedule, and their
+findings are not yet posted anywhere.
