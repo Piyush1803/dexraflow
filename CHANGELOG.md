@@ -8,6 +8,22 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- `dexraflow demo --short` shows only the first three steps, for the README recording.
+
+### Changed
+
+- The scorecard's "Reached the CRM" line says how many requests only reached it because
+  Dexraflow created the contact.
+- The scorecard's "Caught by Dexraflow" line states the requests caught, the actions done
+  and the actions waiting for approval, and "What Dexraflow did" has a total. An undone
+  action still counts as done and is shown as undone. Actions on requests older than the
+  period are counted on a line of their own.
+- A suggestion that names a rep states why, with the numbers. When no rep clearly stands
+  out, the suggestion leaves the rep open: `dexraflow suggest apply <id> <owner>`.
+- The demo says how many older sample requests the scorecard includes.
+
+### Added
+
 - A connector kit. Three documented interfaces (CRM connector, lead source, notifier), a
   reusable contract test suite for each that runs on a fake HTTP layer, and the commands
   `dexraflow connector new`, `check` and `list`. See CONNECTORS.md.
