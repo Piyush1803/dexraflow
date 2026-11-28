@@ -4,7 +4,7 @@
 
 Please do not open a public issue for a security problem.
 
-Email **SECURITY_CONTACT_PLACEHOLDER** with:
+Email **shakil@dexraflow.com** with:
 
 - what you found and where (file, command or endpoint);
 - how to reproduce it;

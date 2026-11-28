@@ -26,7 +26,7 @@ race, religion, or sexual identity and orientation.
 
 ## Enforcement
 
-Report a problem to **CONDUCT_CONTACT_PLACEHOLDER**. Reports are reviewed promptly and
+Report a problem to **shakil@dexraflow.com**. Reports are reviewed promptly and
 kept confidential. The maintainers may remove comments, commits and other contributions
 that break this code, and may ban people temporarily or permanently for behaviour they
 judge to be harmful.
