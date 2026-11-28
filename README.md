@@ -271,9 +271,10 @@ To also see which lost requests later became a deal, add the read scope
 `crm.objects.deals.read` to your HubSpot app. It is optional: without it the audit runs and
 says that it cannot tell.
 
-What the audit cannot see, and says so in every output: submissions HubSpot blocked as spam
-(they are not available through the API, and HubSpot deletes them after 90 days), replies
-made outside the CRM and never logged, and leads from forms or tools that are not connected.
+What the audit cannot see, and says so in every output: replies made outside the CRM and
+never logged, leads from forms or tools that are not connected, and what each connected tool
+says it cannot show, such as submissions HubSpot blocked as spam (they are not available
+through the API, and HubSpot deletes them after 90 days).
 
 </details>
 

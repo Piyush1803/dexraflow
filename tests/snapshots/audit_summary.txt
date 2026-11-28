@@ -41,7 +41,6 @@ COVERAGE
   Each person is counted once, from their first request in the period. 1 repeat submission was collapsed.
   Excluded as internal or test addresses: 1. No internal domains are set; add yours under `audit.internal_domains` in rules.yaml.
   What the audit cannot see:
-    - Submissions HubSpot blocked as spam. They are not available through the API, and HubSpot deletes them after 90 days.
     - Replies made outside the CRM and never logged. They look like no reply.
     - Leads from forms or tools that are not connected. They are not counted.
 

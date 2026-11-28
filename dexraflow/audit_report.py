@@ -37,11 +37,11 @@ def coverage(result: dict) -> list[str]:
               f"Excluded as internal or test addresses: {result['excluded']}"
               + (f" (domains: {', '.join(result['settings']['internal_domains'])})." if result["settings"]["internal_domains"]
                  else ". No internal domains are set; add yours under `audit.internal_domains` in rules.yaml."),
-              "What the audit cannot see:",
-              "  - Submissions HubSpot blocked as spam. They are not available through the API, and HubSpot deletes them "
-              "after 90 days.",
-              "  - Replies made outside the CRM and never logged. They look like no reply.",
+              "What the audit cannot see:"]
+    lines += [f"  - {note}" for note in result.get("tool_notes") or []]          # from each connected tool
+    lines += ["  - Replies made outside the CRM and never logged. They look like no reply.",
               "  - Leads from forms or tools that are not connected. They are not counted."]
+    lines += [f"  - {note}" for note in result.get("promise_notes") or []]       # promise sides no tool exposes
     lines += [f"  - {note}" for note in result["limits"]["notes"]]
     return lines
 

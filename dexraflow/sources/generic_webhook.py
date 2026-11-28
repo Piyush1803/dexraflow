@@ -30,6 +30,7 @@ import requests
 
 from .. import http
 from ..util import parse_ts
+from ..promises import TYPES
 from .base import LeadSource, SourceError
 
 MAX_PAGES = 200          # stop a broken endpoint that never ends its paging
@@ -50,6 +51,7 @@ class GenericWebhook(LeadSource):
     name = "generic_webhook"
     status = "experimental"
     env_vars = ("GENERIC_WEBHOOK_URL", "GENERIC_WEBHOOK_API_TOKEN")
+    promises = (TYPES["form_to_contact"],)      # a lead it lists becomes a contact
 
     def __init__(self, url: str | None = None, token: str | None = None, session: Any = None):
         self._url = url if url is not None else os.environ.get("GENERIC_WEBHOOK_URL", "")

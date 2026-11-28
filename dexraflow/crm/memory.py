@@ -6,6 +6,7 @@ from datetime import datetime
 
 from ..util import utcnow
 from ..capabilities import CRM_ALL, READ_DEALS
+from ..promises import TYPES
 from .base import CRM, MissingScope, WriteRefused
 
 
@@ -13,6 +14,7 @@ class MemoryCRM(CRM):
     name = "memory"
     status = "official"            # built in: used by the demo and the tests, not for real data
     capabilities = CRM_ALL | {READ_DEALS}
+    promises = (TYPES["contact_to_owner"], TYPES["owner_to_reply"])     # the same as HubSpot
 
     def __init__(self, owners: dict[str, str] | None = None, account_id: str = "demo",
                  writes_allowed: bool = True, missing_scopes: tuple[str, ...] = ()):

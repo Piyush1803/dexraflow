@@ -13,6 +13,16 @@
 
 It needs the scope `forms` and the HubSpot connector's settings. It only reads.
 
+## What it promises
+
+See [docs/promises.md](../promises.md).
+
+| Promise | What goes in | What should come out | Window | Fuzzy |
+|---|---|---|---|---|
+| `form_to_contact` | A listed form is submitted | A contact exists for that email | 15 minutes (`form_to_contact_minutes`) | No |
+
+It also tells the audit what it cannot show: submissions HubSpot blocked as spam.
+
 ## What it does not support
 
 - Submissions HubSpot filed as spam. HubSpot's API does not return them.

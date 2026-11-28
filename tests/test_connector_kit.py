@@ -44,7 +44,7 @@ def test_new_creates_the_five_pieces(tmp_path, kind, folder, methods):
     compile(code, "acme_tool.py", "exec")                                  # the stub is valid Python
     assert 'status = "experimental"' in code and all(f"def {m}(" in code for m in methods)
     assert "official API documentation" in code
-    fixtures = sorted((root / "tests" / "connectors" / "fixtures" / "acme_tool").glob("*.json"))
+    fixtures = sorted(f for f in (root / "tests" / "connectors" / "fixtures" / "acme_tool").glob("*.json") if not f.name.startswith("promise_"))
     assert fixtures and all(json.loads(f.read_text())["exchanges"] == [] for f in fixtures)
     test = (root / "tests" / "connectors" / "test_acme_tool_contract.py").read_text()
     compile(test, "test.py", "exec")
@@ -103,7 +103,7 @@ def test_check_prints_what_failed_and_exits_non_zero(tmp_path):
     assert done.returncode == 1
     assert "PASS  Paging: it reads every page." in done.stdout
     assert "FAIL  Credentials: a rejected credential raises a clear error." in done.stdout and "no error was raised" in done.stdout
-    assert "acme: 1 passed, 1 failed." in done.stdout and "contract is kept" not in done.stdout
+    assert "acme: 1 passed, 2 failed." in done.stdout and "contract is kept" not in done.stdout      # no connector file: no promise
 
 
 def test_check_of_an_unknown_connector_says_how_to_create_it(tmp_path):

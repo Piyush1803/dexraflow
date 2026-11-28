@@ -39,6 +39,14 @@ milliseconds. A row with no email or no readable time is skipped. Paging follows
 | Any answer shape other than the one above | No |
 | Writing anything | No. A source never writes. |
 
+## What it promises
+
+See [docs/promises.md](../promises.md).
+
+| Promise | What goes in | What should come out | Window | Fuzzy |
+|---|---|---|---|---|
+| `form_to_contact` | The endpoint lists a submission | A contact exists for that email in the connected CRM | 15 minutes | No |
+
 ## Permissions it needs
 
 | Use | Permission |

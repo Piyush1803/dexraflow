@@ -20,7 +20,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Callable
 
-from . import ui
+from . import promises, ui
 from .capabilities import READ_DEALS, READ_REPLIES, ConnectorError
 from .crm import CRM, MissingScope
 from .engine import lead_key
@@ -227,8 +227,7 @@ def collect(crm: CRM, sources: list, storage: Storage, rules: dict, days: int = 
         gaps = sorted(getattr(crm, "scope_gaps", None) or [])
         if gaps:
             limits["notes"].append(f"Some replies could not be read: the CRM token lacks the scope(s) {', '.join(gaps)}.")
-    else:
-        limits["notes"].append(f"The {crm.name} connector cannot read logged replies, so reply classes are not reported.")
+    # (a CRM that cannot read replies is named in the coverage, from its declared promises)
 
     # 4. deals (optional)
     deals: dict[str, list[dict]] = state.get("deals") or {}
@@ -252,6 +251,8 @@ def collect(crm: CRM, sources: list, storage: Storage, rules: dict, days: int = 
               "contacts": contacts, "owners": owners, "replies": replies, "deals": deals, "limits": limits,
               "forms": sorted({s["form"] for s in submissions} | {f"{label} (no submissions)" for label in empty}),
               "form_notes": [note for src in sources for note in (getattr(src, "notes", None) or [])],
+              "tool_notes": promises.tool_notes([crm, *sources]),
+              "promise_notes": promises.coverage([crm, *sources]),
               "kinds": {**kinds, **{f"{label} (no submissions)": kinds.get(label, "source") for label in empty}},
               "connected": [f"{s.name}:{p}" for s, p in parts], "url": ro.record_url, "state": state}
     return result
@@ -331,6 +332,7 @@ def classify(data: dict, cfg: dict) -> dict:
 
     return {"since": data["since"], "until": until, "days": data["days"], "account_id": data["account_id"],
             "forms": data["forms"], "form_notes": data.get("form_notes") or [], "kinds": data.get("kinds") or {},
+            "tool_notes": data.get("tool_notes") or [], "promise_notes": data.get("promise_notes") or [],
             "connected": data["connected"], "limits": data["limits"], "settings": cfg,
             "submissions_read": len(data["submissions"]), "excluded": excluded, "totals": counts(records),
             "by_form": group(lambda r: r["form"]), "by_month": group(lambda r: r["submitted_at"].strftime("%Y-%m")),

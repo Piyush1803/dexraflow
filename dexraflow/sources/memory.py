@@ -4,12 +4,14 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
+from ..promises import TYPES
 from .base import LeadSource
 
 
 class MemorySource(LeadSource):
     name = "memory"
     kind = "form"                  # it stands in for a form tool
+    promises = (TYPES["form_to_contact"],)
     status = "official"            # built in: used by the demo and the tests
 
     def __init__(self, submissions: list[dict] | None = None):

@@ -8,6 +8,18 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- Promises: a connector can declare what its tool promises to do (what goes in, what should
+  come out, the window, how each side is counted, and whether a single miss is normal), so
+  tools that are not form-to-CRM can be checked for silent breaks. See docs/promises.md.
+  HubSpot's form, owner and reply path is the first declared set; what it does is unchanged.
+- Four checks for any promise that read only ids and times: nothing came out, volume
+  dropped against the same weekday, items stuck past their window, and a fill rate below
+  the declared minimum for fuzzy promises.
+- The audit and the setup check say which promises could not be checked because a tool
+  does not expose one side, and never count that as a failure. The spam-filter note comes
+  from the HubSpot forms connector.
+- `dexraflow connector new` scaffolds a promise and two promise fixtures, and
+  `dexraflow connector check` fails without a promise or without a kept and a broken case.
 - `dexraflow rules init` writes the packaged default `rules.yaml` to the current folder, and
   never overwrites one that is there.
 

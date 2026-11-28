@@ -422,6 +422,9 @@ def limits(f: Facts) -> list[str]:
             out.append(f"HubSpot form fills cannot be read: the key lacks the scope {SCOPE_FORMS}.")
     if f.crm == "hubspot" and f.scopes is not None and SCOPE_EMAILS not in f.scopes:
         out.append(f"Logged emails cannot be read (the key lacks {SCOPE_EMAILS}), so a reply sent by email may look like no reply.")
+    from . import promises, sources as sources_pkg
+    found = sources_pkg.available()
+    out += promises.coverage([crm_cls, *(found[s] for s in sources if s in found)])     # never a failure, only not checked
     if not f.slack and not os.environ.get("DEXRAFLOW_NOTIFIER"):
         out.append("Messages are printed in the terminal, not sent to Slack: SLACK_WEBHOOK_URL is not set.")
     return out
