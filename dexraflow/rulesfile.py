@@ -42,6 +42,16 @@ def _scalar(v: Any) -> str:
     return json.dumps(v)               # everything else is quoted ("off" would otherwise be read as false)
 
 
+def _aligned(m: "re.Match[str]", value: str) -> str:
+    """The line with its value replaced and its comment (if any) kept at the same column."""
+    prefix, old, rest = m.group(1), m.group(2), m.group(3)
+    comment = rest.lstrip(" \t")
+    if not comment:
+        return prefix + value
+    column = len(prefix) + len(old) + (len(rest) - len(comment))         # where the # stood
+    return prefix + value + " " * max(1, column - len(prefix) - len(value)) + comment
+
+
 def set_value(text: str, path: str, value: Any) -> str:
     """Return `text` with one field changed. Only that field's line(s) are touched."""
     if not text.endswith("\n"):
@@ -67,12 +77,12 @@ def set_value(text: str, path: str, value: Any) -> str:
             return text + f"actions:\n  {key}: {_scalar(value)}\n"
         body = m.group(2)
         line = re.compile(rf"(?m)^([ \t]+{re.escape(key)}:[ \t]*)([^#\n]*?)([ \t]*(?:#.*)?)$")
-        new_body = line.sub(lambda x: x.group(1) + _scalar(value) + x.group(3), body, count=1) if line.search(body) \
+        new_body = line.sub(lambda x: _aligned(x, _scalar(value)), body, count=1) if line.search(body) \
             else body + f"  {key}: {_scalar(value)}\n"
         return text[:m.start(2)] + new_body + text[m.end(2):]
     line = re.compile(rf"(?m)^({re.escape(path)}:[ \t]*)([^#\n]*?)([ \t]*(?:#.*)?)$")
     if line.search(text):
-        return line.sub(lambda x: x.group(1) + _scalar(value) + x.group(3), text, count=1)
+        return line.sub(lambda x: _aligned(x, _scalar(value)), text, count=1)
     return text + f"{path}: {_scalar(value)}\n"
 
 

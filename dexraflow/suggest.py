@@ -17,6 +17,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from . import rules_schema as schema
+from . import ui
 
 MIN_LEADS = 5          # never draw a conclusion from fewer leads than this
 GAP = 0.25             # a group is "slow" when its on-time share is this far below the rest
@@ -139,14 +140,14 @@ def find_proposals(leads: list[dict], actions: list[dict], rules: dict, owners: 
     for a in actions:
         if a.get("check_name") in stuck and a.get("status") != "skipped":
             stuck[a["check_name"]].add(a.get("lead_key"))
-    total = sum(len(v) for v in stuck.values())
+    total = len(set().union(*stuck.values()))          # requests, each counted once whatever step it was stuck at
     if total >= MIN_LEADS:
         check, keys = max(stuck.items(), key=lambda kv: len(kv[1]))
         if len(keys) / total >= 0.5:
             step = {"form_no_contact": ("between the form and the CRM", "create_contact"),
                     "no_owner": ("waiting for an owner", "assign_owner"),
                     "no_reply_remind": ("waiting for a reply", "remind_owner")}[check]
-            evidence = [f"{len(keys)} of {total} stuck leads were stuck {step[0]} ({_pct(len(keys), total)})."]
+            evidence = [f"{len(keys)} of {ui.plural(total, 'stuck request')} were stuck {step[0]} ({_pct(len(keys), total)})."]
             mode = (rules.get("actions") or {}).get(step[1])
             if mode != "auto":
                 out.append(_proposal("stuck_step", f"Most stuck leads are {step[0]}. Let Dexraflow fix that step by itself.",

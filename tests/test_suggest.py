@@ -85,7 +85,8 @@ def test_applying_an_open_proposal_needs_the_users_pick(world, monkeypatch):
                 "pick": {"path": "weekend_owner_id", "from": None}}
     monkeypatch.setattr(cli, "find_proposals", lambda *a, **k: [open_one])
     out = []
-    run = lambda *argv: cli.cmd_suggest(list(argv), world.storage, OWNERS, world.rules_path, out.append)   # noqa: E731
+    run = lambda *argv: cli.cmd_suggest(list(argv), world.storage, OWNERS, world.rules_path, out.append,   # noqa: E731
+                                        confirm=lambda prompt: "y")
     assert run("apply", "abc123") == 1 and "This proposal leaves the rep to you." in out
     assert "Jo Placeholder (33)" in out[-1] and load_rules(world.rules_path)["weekend_owner_id"] is None      # nothing was written
     assert run("apply", "abc123", "Nobody", "Known") == 1 and "'Nobody Known' is not one of your reps." in out

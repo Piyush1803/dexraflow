@@ -23,7 +23,7 @@ def test_demo_runs_the_whole_flow_with_no_accounts_and_no_keys(monkeypatch):
     assert run_demo(out.append) == 0
     text = "\n".join(out)
     for expected in ("would assign owner for blake.sample@example.com", "Owner assigned", "Reminder sent", "Missing contact created",
-                     "Escalated: approval needed to reassign", "is now 'undone'", "0 new actions", "Dexraflow scorecard",
+                     "Manager told; reassignment waits for your approval", "is now 'undone'", "0 new actions", "Dexraflow scorecard",
                      "Give them to Jo Placeholder", "weekend_owner_id", "before: 60", "Every check would be off", "no lead or contact data"):
         assert expected in text, expected
     emails = set(re.findall(r"[\w.+-]+@[\w-]+\.[\w.]+", text))
@@ -53,7 +53,7 @@ def test_run_and_action_commands_on_the_memory_crm(world):
     out = []
     engine = world.engine()
     assert cli.cmd_run(engine, True, out.append) == 0
-    assert out[0] == "1 request is stuck; nothing was changed because this was a dry run."      # the verdict comes first
+    assert out[0] == "Dry run: 1 request is stuck; nothing was changed, logged or posted."      # the verdict comes first
     assert "would assign owner for stuck@example.com" in "\n".join(out) and "Dry run: nothing was changed" in "\n".join(out)
     assert out[-1] == "Next: dexraflow run  (do it for real)"
     out.clear()
@@ -92,10 +92,17 @@ def test_suggest_command_lists_applies_and_undoes(world, monkeypatch):
     for l in history(base):
         world.storage.upsert_lead(l)
     out = []
-    call = lambda *argv: cli.cmd_suggest(list(argv), world.storage, OWNERS, world.rules_path, out.append)   # noqa: E731
+    answer = ["y"]
+    call = lambda *argv: cli.cmd_suggest(list(argv), world.storage, OWNERS, world.rules_path, out.append,   # noqa: E731
+                                         confirm=lambda prompt: answer[0])
     assert call() == 0 and "change: weekend_owner_id: empty -> Jo Placeholder" in "\n".join(out)
     pid = out[0].split("]")[0].lstrip("[")
     assert call("apply", "nope") == 1
+    out.clear()
+    answer[0] = "n"                                                       # the change is shown, then nothing is written
+    assert call("apply", pid) == 1 and '+weekend_owner_id: "33"' in "\n".join(out) and "Not applied" in out[-1]
+    assert load_rules(world.rules_path)["weekend_owner_id"] is None
+    answer[0] = "y"
     out.clear()
     assert call("apply", pid) == 0 and '+weekend_owner_id: "33"' in "\n".join(out)
     assert load_rules(world.rules_path)["weekend_owner_id"] == "33" and rulesfile.history(world.rules_path)[0]["by"] == "suggest"

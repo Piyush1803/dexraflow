@@ -33,6 +33,15 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- `dexraflow suggest apply` shows the change and writes it only after a yes, like `ask` and
+  `owners pick`: every change to rules.yaml now asks first.
+- `dexraflow suggest undo [n]` and `dexraflow ask undo [n]` both undo from the one history of
+  rules changes, whatever made the change, and both take an optional change number.
+- The setup check passes Python 3.10 to 3.12, the versions the tests run on, and warns on a
+  newer one instead of calling it supported.
+- An escalation waiting for approval says "Manager told; reassignment waits for your approval".
+- With no other rep to reassign to, an escalation says "Manager told; no other rep to reassign to":
+  the message goes out at once and nothing waits for approval.
 - CI runs on Linux only, with Python 3.12 for draft pull requests and 3.10 to 3.12 for pull
   requests ready for review and for main; macOS and Windows run when the workflow is started
   by hand. A newer commit cancels the older run, pip downloads are cached, and a change to
@@ -40,6 +49,15 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- The Slack card for an undo shows the owner going back (Riley Example → Nobody) and no
+  waiting time.
+- A run with nothing new to do says so and lists the requests still waiting on a person,
+  including those you undid ("undone by you, no owner"), instead of calling them on track. An
+  undone action is never retried.
+- A dry run says it is one even when some rules are off, and "Would do (not done)" counts only
+  rules that are on.
+- The stuck-step suggestion counts each request once ("11 of 11 stuck requests").
+- Changing a value in rules.yaml keeps the comment after it in the same column.
 - HubSpot owners are read across every page, not only the first 100.
 
 ## [0.3.0] - 2026-11-28

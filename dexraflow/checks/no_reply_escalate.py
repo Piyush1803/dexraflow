@@ -56,7 +56,10 @@ class NoReplyEscalate(Check):
         base = f"{mention + ' ' if mention else ''}{lead_link} has {row['reason']}. Current owner: *{row['before_value'].get('owner_name')}*."
         who = row["after_value"].get("owner_name")
         if not row["after_value"].get("owner_id"):
-            return "Escalated to the manager", f"{base} There is no other rep in the rotation to reassign to."
-        if row["status"] == "suggested":
-            return "Escalated: approval needed to reassign", f"{base} Suggested: reassign to *{who}*."
+            return ("Manager told; no other rep to reassign to",      # sent at once: nothing waits for approval
+                    f"{base} There is no other rep in the rotation to reassign to, so the lead stays with its owner "
+                    "and nothing waits for your approval.")
+        if row["status"] == "suggested":         # this message is the manager being told; the owner change waits
+            return ("Manager told; reassignment waits for your approval",
+                    f"{base} Suggested: reassign to *{who}*. Nothing changes in the CRM until you approve it.")
         return "Escalated and reassigned", f"{base} Reassigned to *{who}*."
