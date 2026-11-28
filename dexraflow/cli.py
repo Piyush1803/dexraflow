@@ -33,7 +33,7 @@ from typing import Any, Callable
 
 from . import __version__
 from . import ask as asklib
-from . import errors, logs
+from . import errors, logs, ui
 from . import rules_schema as schema
 from . import rulesfile
 from .config import db_path, load_rules, rules_path
@@ -119,7 +119,8 @@ def cmd_audit(crm: Any, sources: list, storage: Storage, rules: dict, *, days: i
     try:
         rate = audit.parse_rate(deal_rate)
         audit.value_estimate({"totals": {"trace": {"lost": 0}}}, rate, deal_value)      # refuse a half-given estimate before reading
-        out("Look-back audit, read-only: nothing is created, changed or sent, and nothing leaves this machine.")
+        out("Look-back audit, read-only: nothing is changed in your tools; "
+            + ("a local history file is kept." if save else "nothing is stored on this machine either."))
         result = audit.run_audit(crm, sources, storage, rules, days=days, state_path=state_path, fresh=fresh,
                                  extra_domains=exclude_domain, save=save, progress=out)
         estimate = audit.value_estimate(result, rate, deal_value)
@@ -127,13 +128,17 @@ def cmd_audit(crm: Any, sources: list, storage: Storage, rules: dict, *, days: i
         out(f"dexraflow: {e}")
         return 1
     out("")
-    out(audit_report.render(result, estimate, names=not summary))
+    out(audit_report.render(result, estimate, names=not summary, with_next=False))
     if html:
         audit_report.write_html(result, html, estimate)
         out(f"\nWrote {html}. It contains contact data: keep it on your machine.")
     if csv:
         n = audit_report.write_csv(result, csv)
-        out(f"{'' if html else chr(10)}Wrote {csv} with {n} request(s) to follow up. It contains contact data: keep it on your machine.")
+        out(f"{'' if html else chr(10)}Wrote {csv} with {ui.plural(n, 'request')} to follow up. "
+            "It contains contact data: keep it on your machine.")
+    command, why = audit_report.next_step(result, names=not summary, csv_written=bool(csv))
+    out("")
+    out(ui.next_line(command, why))
     return 0
 
 

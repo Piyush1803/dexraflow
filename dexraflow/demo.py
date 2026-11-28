@@ -205,7 +205,7 @@ def _demo(out: Callable[[str], None], now: datetime, tmp: Path, short: bool = Fa
     old_rules = {**load_rules(rules_path), "audit": {"exclude_emails": ["qa.tester@example.com"]}}
     result = audit.run_audit(old_crm, [old_source], SqliteStorage(tmp / "audit.db"), old_rules, days=90, now=now,
                              progress=lambda line: out("   " + line))
-    out("\n   " + audit_report.render(result).replace("\n", "\n   "))
+    out("\n   " + audit_report.render(result, with_next=False).replace("\n", "\n   "))
     out(f"\n   The audit made {len(old_crm.writes)} changes to the CRM and sent nothing.")
 
     out("\nThat is the whole flow. Next: connect your own HubSpot (see the README) and run `dexraflow run`.")
