@@ -1,16 +1,19 @@
-"""The welcome banner: brand colours, colour depth, narrow terminals, and when it is left out."""
+"""The welcome banner: drawn from the app icon, sized to the terminal, and left out when it should be."""
 import io
+from pathlib import Path
 
 import pytest
 
-from dexraflow import __version__, banner, cli, home, ui
+from dexraflow import __version__, banner, cli, home, icon, ui
+from tests.snapshot_util import snapshot
 
 STATUS = "HubSpot connected | writes off | Slack not set"
+FRONTEND_ICON = Path(__file__).resolve().parent.parent / "dexraflow" / "assets" / "dexraflow-app-icon.svg"
 
 
 @pytest.fixture(autouse=True)
 def fresh(monkeypatch):
-    for name in ("NO_COLOR", "COLORTERM", "WT_SESSION", "TERM_PROGRAM"):
+    for name in ("NO_COLOR", "COLORTERM", "WT_SESSION", "TERM_PROGRAM", "COLUMNS"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("TERM", "xterm-256color")
     ui.restore()
@@ -29,22 +32,74 @@ def visible(line: str) -> str:
     return ui.strip(line)
 
 
-def test_the_colours_are_the_websites_own():
-    assert banner.TILE == (0x0B, 0x6E, 0x69) and banner.MARK == (0xFF, 0xFF, 0xFF) and banner.DOT == (0xF2, 0xA2, 0x3A)   # app icon
+# ---------------------------------------------------------------- the artwork
+def test_the_colours_come_from_the_app_icon_file_and_the_site_tokens():
+    assert icon.colours()[0] == (0x0B, 0x6E, 0x69) and icon.colours()[-1] == (0xF2, 0xA2, 0x3A)
+    assert banner.TILE == (0x0B, 0x6E, 0x69) and banner.MARK == (0xFF, 0xFF, 0xFF) and banner.DOT == (0xF2, 0xA2, 0x3A)
     assert banner.WORDMARK == (0x3B, 0xBF, 0xAF) and banner.MUTED == (0x95, 0xA7, 0xA3)   # dx.brand-night, dx.night-ink-muted
+    text = FRONTEND_ICON.read_text(encoding="utf-8")
+    assert 'fill="#0B6E69"' in text and 'fill="#F2A23A"' in text and 'viewBox="0 0 48 48"' in text
 
 
-def test_the_logo_mark_is_drawn_from_the_app_icon():
-    px = banner.logo_pixels(20)
-    colours = {p for row in px for p in row}
-    assert colours == {None, banner.TILE, banner.MARK, banner.DOT}
-    assert px[0][0] is None and px[10][10] in (banner.TILE, banner.MARK, banner.DOT)       # rounded corners, solid middle
-    middle = px[10]
-    assert banner.DOT in middle and middle.index(banner.DOT) > middle.index(banner.MARK)   # the dot sits right of the upright
-    assert all(len(row) == 20 for row in px) and len(px) == 20
+def test_the_logo_mark_is_sampled_from_the_svg_and_scales():
+    for size in (12, 14, 20, 24, 40):
+        px = icon.sample(size)
+        assert len(px) == size and all(len(row) == size for row in px)
+        assert px[0][0] is None and px[size // 2][size // 2] is not None            # rounded corners, a solid middle
+        assert {p for row in px for p in row} <= {None, banner.TILE, banner.MARK, banner.DOT}
+    big = icon.sample(48)                                                            # one cell per unit of the icon
+    assert big[24][27] == banner.DOT and big[24][13] == banner.MARK and big[2][24] == banner.TILE and big[24][9] == banner.TILE
+    assert big[24][21] == banner.MARK and big[24][30] == banner.TILE and big[24][36] == banner.MARK   # bar, the D's hole, its bowl
+    assert icon.colour_at(27.5 * 0.708 + 7, 24 * 0.708 + 7) == banner.DOT           # the dot's centre, through the group transform
 
 
-def test_truecolor_256_colours_and_plain_text(monkeypatch):
+def test_the_sampler_reads_any_icon_file(tmp_path):
+    other = tmp_path / "square.svg"
+    other.write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#123456"/>'
+                     '<path fill="#ffffff" fill-rule="evenodd" d="M2 2H8V8H2Z M4 4H6V6H4Z"/></svg>', encoding="utf-8")
+    px = icon.sample(10, str(other), sub=2)
+    assert px[0][0] == (0x12, 0x34, 0x56) and px[3][2] == (255, 255, 255) and px[5][5] == (0x12, 0x34, 0x56)   # the hole stays empty
+
+
+# ---------------------------------------------------------------- sizes
+@pytest.mark.parametrize("columns", [120, 100, 80, 60])
+def test_snapshot_of_the_plain_text_banner(columns):
+    rows = banner.lines(STATUS, columns=columns, mode="none")
+    assert all(len(r) < columns for r in rows), [len(r) for r in rows]
+    snapshot(f"banner_{columns}", "\n".join(rows), ascii_only=False)
+
+
+@pytest.mark.parametrize("columns", [200, 140, 120, 101, 100, 99, 90, 81, 80, 79, 60, 40, 24, 12, 6])
+def test_no_line_is_ever_as_wide_as_the_terminal(columns):
+    for mode in ("truecolor", "256", "none"):
+        for status in (STATUS, "HubSpot connected · writes off · Slack not set", None):
+            rows = banner.lines(status, columns=columns, mode=mode)
+            assert rows and all(len(visible(r)) < columns for r in rows), (columns, mode, [len(visible(r)) for r in rows])
+
+
+def test_three_layouts_by_width():
+    assert [banner.layout(c) for c in (140, 100, 99, 80, 79, 40)] == ["wide", "wide", "medium", "medium", "narrow", "narrow"]
+    wide, medium = banner.lines(STATUS, columns=120, mode="truecolor"), banner.lines(STATUS, columns=90, mode="truecolor")
+    assert len(visible(wide[0])) == 119 and len(visible(medium[0])) == 89                 # the frame spans the terminal
+    assert visible(wide[0]).startswith("┌─") and visible(wide[0]).endswith("─┐")
+    art = lambda rows: rows[1:next(i for i, r in enumerate(rows) if visible(r).startswith("└─"))]   # noqa: E731
+    assert len(art(wide)) == banner.LOGO_WIDE // 2 and len(art(medium)) == banner.LOGO_MEDIUM // 2  # a smaller mark at medium
+    assert all("█" in visible(r)[:56] for r in art(wide)[2:7])                             # the wordmark, left
+    assert all(not visible(r)[56:].strip() == "" for r in art(wide))                       # the mark, right
+    narrow = banner.lines(STATUS, columns=60, mode="none")
+    assert narrow[0].startswith(f"● DEXRAFLOW v{__version__} · Catches") and "┌" not in "\n".join(narrow)
+    assert narrow[1:] == [STATUS, banner.HINT]
+    assert banner.lines(columns=79, mode="none") == [f"● DEXRAFLOW v{__version__} · {banner.TAGLINE}"]
+
+
+def test_the_width_is_read_each_time_from_the_terminal(monkeypatch):
+    monkeypatch.setenv("COLUMNS", "60")
+    assert banner.layout(banner.width()) == "narrow" and len(banner.lines(STATUS, mode="none")) == 3
+    monkeypatch.setenv("COLUMNS", "120")
+    assert banner.layout(banner.width()) == "wide" and len(visible(banner.lines(STATUS, mode="none")[0])) == 119
+
+
+def test_truecolor_256_colours_and_no_colour(monkeypatch):
     ui.configure(stream=TTY())
     monkeypatch.setenv("COLORTERM", "truecolor")
     assert banner.depth() == "truecolor"
@@ -55,68 +110,24 @@ def test_truecolor_256_colours_and_plain_text(monkeypatch):
     text = "\n".join(banner.lines(STATUS, columns=100))
     assert ";2;" not in text and f"38;5;{banner.to_256(banner.WORDMARK)}" in text
     monkeypatch.setenv("TERM", "xterm")
-    assert banner.depth() == "none"
-    assert "\x1b" not in "\n".join(banner.lines(STATUS, columns=100))
-    assert banner.to_256((0x0B, 0x6E, 0x69)) == 23 and banner.to_256((0xFF, 0xFF, 0xFF)) == 231
+    assert banner.depth() == "none" and "\x1b" not in "\n".join(banner.lines(STATUS, columns=100))
 
 
-def test_no_color_keeps_the_banner_but_drops_every_colour(monkeypatch):
-    monkeypatch.setenv("NO_COLOR", "1")
-    monkeypatch.setenv("COLORTERM", "truecolor")
-    ui.configure(stream=TTY())
-    assert banner.wanted() and banner.depth() == "none"
-    out = []
-    assert banner.show_once(out.append, STATUS, columns=100)
-    text = "\n".join(out)
-    assert "\x1b" not in text and "████" in text and "Command-line interface" in text
-    assert "Catches and fixes silent leaks in your GTM stack." in text and "Type a number, or ? for help." in text
-
-
-def test_the_wide_banner_layout_fits_80_columns_exactly():
-    ui.configure(stream=TTY())
-    for mode in ("truecolor", "256", "none"):
-        rows = banner.lines(STATUS, columns=100, mode=mode)
-        widths = {len(visible(r)) for r in rows}
-        assert max(widths) == 80, mode
-        assert visible(rows[0]).startswith("┌─") and visible(rows[0]).endswith("─┐")
-        closing = next(r for r in rows if visible(r).startswith("└─"))
-        assert visible(closing).endswith("─┘")
-        art = rows[1:rows.index(closing)]
-        assert any("████" in visible(r) for r in art)                    # the wordmark is on the left ...
-        assert all(visible(r)[:2] == "  " for r in art)
-        after = [visible(r) for r in rows[rows.index(closing) + 1:]]
-        assert after[0].strip().startswith("Command-line interface") and after[1].strip() == banner.TAGLINE
-        assert after[3].strip() == STATUS and after[4].strip() == "Type a number, or ? for help."
-    words = banner.wordmark()
-    assert len(words) == 5 and len({len(w) for w in words}) == 1
-
-
-def test_a_narrow_terminal_gets_one_line_that_never_wraps():
-    ui.configure(stream=TTY())
-    for columns in (79, 60, 40, 20, 12, 8):
-        rows = banner.lines(STATUS, columns=columns, mode="truecolor")
-        assert len(visible(rows[0])) <= columns, columns
-        assert "████" not in "\n".join(rows) and "┌" not in "\n".join(rows)
-        assert rows[1:] == [STATUS, banner.PROMPT]
-    assert visible(banner.lines(columns=60, mode="none")[0]) == f"● DEXRAFLOW  Command-line interface  v{__version__}"
-    assert visible(banner.lines(columns=20, mode="none")[0]) == "● DEXRAFLOW"
-
-
-def test_the_width_comes_from_the_terminal(monkeypatch):
-    ui.configure(stream=TTY())
-    monkeypatch.setenv("COLUMNS", "60")
-    assert len(banner.lines(STATUS)) == 3
-    monkeypatch.setenv("COLUMNS", "100")
-    assert len(banner.lines(STATUS)) > 10
-
-
-def test_no_banner_when_not_a_terminal_or_with_plain():
+# ---------------------------------------------------------------- when it is left out
+def test_no_art_when_not_a_terminal_with_plain_no_color_or_no_banner(monkeypatch):
     ui.configure(stream=io.StringIO())                                   # a pipe, a file, a test
-    assert not banner.wanted() and banner.show_once(lambda s: None, STATUS) is False
-    assert home.first_screen(STATUS) == home.screen(STATUS)
+    assert not banner.wanted() and home.home_screen(STATUS) == home.screen(STATUS)
     ui.configure(stream=TTY(), plain=True)                               # --plain
-    assert not banner.wanted() and home.first_screen(STATUS) == home.screen(STATUS)
-    assert "████" not in "\n".join(home.first_screen(STATUS))
+    assert not banner.wanted() and home.home_screen(STATUS) == home.screen(STATUS)
+    ui.configure(stream=TTY())
+    assert banner.wanted() and "████" in "\n".join(home.home_screen(STATUS, columns=100))
+    monkeypatch.setenv("NO_COLOR", "1")                                  # NO_COLOR
+    ui.configure(stream=TTY())
+    assert not banner.wanted() and "████" not in "\n".join(home.home_screen(STATUS, columns=100))
+    monkeypatch.delenv("NO_COLOR")
+    banner.configure(enabled=False)                                      # --no-banner
+    ui.configure(stream=TTY())
+    assert not banner.wanted() and home.home_screen(STATUS) == home.screen(STATUS)
 
 
 def test_no_banner_flag(monkeypatch):
@@ -125,27 +136,43 @@ def test_no_banner_flag(monkeypatch):
     monkeypatch.setattr(home, "start", lambda run: seen.append(banner._state["enabled"]) or 0)
     assert cli.main(["--no-banner"]) == 0 and cli.main([]) == 0
     assert seen == [False, True]
-    banner.configure(enabled=False)
+
+
+# ---------------------------------------------------------------- redrawn with the home screen
+def test_the_home_screen_redraws_the_banner_at_the_new_width_and_clear_redraws_it(monkeypatch):
     ui.configure(stream=TTY())
-    assert not banner.wanted() and home.first_screen(STATUS) == home.screen(STATUS)
+    script = iter([("4", "120"), ("clear", "60"), ("/quit", "90")])     # what is typed, then the width it leaves behind
+    out = []
+
+    def ask(prompt=""):
+        typed, columns = next(script)
+        monkeypatch.setenv("COLUMNS", columns)                           # the user resizes the window
+        return typed
+    monkeypatch.setenv("COLUMNS", "100")
+    home.menu(run=lambda a: 0, ask=ask, out=out.append, status=lambda: STATUS)
+    frames = [len(visible(l)) for l in out if visible(l).startswith("┌─")]
+    assert frames == [99, 119]                                           # at 100 columns, then at 120 after the command
+    narrow = [visible(l) for l in out if visible(l).startswith("● DEXRAFLOW")]
+    assert len(narrow) == 1 and len(narrow[0]) < 60                      # clear redraws at 60
+    assert out.index(home.CLEAR) < out.index(next(l for l in out if visible(l).startswith("● DEXRAFLOW")))
 
 
-def test_the_banner_shows_once_per_session(monkeypatch, tmp_path):
+def test_clear_on_a_pipe_does_not_send_codes():
+    out = []
+    answers = iter(["clear", "/quit"])
+    home.menu(run=lambda a: 0, ask=lambda p="": next(answers), out=out.append, status=lambda: STATUS)
+    assert home.CLEAR not in out and sum(1 for l in out if l.startswith("Dexraflow ")) == 2
+
+
+def test_the_banner_comes_before_the_wizard(monkeypatch, tmp_path):
     ui.configure(stream=TTY())
     monkeypatch.setenv("COLUMNS", "100")
-    first = home.first_screen(STATUS)
-    assert any("████" in visible(l) for l in first) and visible(first[-1]).strip().startswith("8  quit")
-    assert "Type a number or a command name." not in "\n".join(first)    # the banner's own prompt line replaces it
-    assert home.first_screen(STATUS) == home.screen(STATUS)              # not again after a command
-
-    banner.configure()                                                   # a new session that starts with the wizard
+    monkeypatch.setenv("DEXRAFLOW_CRM", "memory")                       # so the status line makes no call to HubSpot
     monkeypatch.chdir(tmp_path)
     out = []
-    monkeypatch.setenv("DEXRAFLOW_CRM", "memory")                       # so the status line makes no call to HubSpot
     asks, secrets = iter(["424242", "/quit"]), iter(["made-up-token-for-banner", ""])
     home.start(run=lambda a: 0, ask=lambda prompt="": next(asks), secret=lambda prompt="": next(secrets),
                out=out.append, env_path=tmp_path / ".env", check=lambda: 0)
     text = "\n".join(visible(l) for l in out)
-    assert text.count("Catches and fixes silent leaks") == 1                # before the wizard, and not again at the menu
     assert text.index("Catches and fixes silent leaks") < text.index("Welcome to Dexraflow.")
-    assert f"Dexraflow {__version__}" in text                                     # the menu that follows is the ordinary screen
+    assert text.count("Catches and fixes silent leaks") == 2             # and again with the home screen

@@ -6,6 +6,14 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The welcome banner follows the terminal's width, read each time it is drawn: the full
+  mark at 100 columns or more, a smaller mark from 80 to 99, and one line below 80. The
+  logo mark is sampled from the app icon SVG, now shipped in the package. The banner is
+  drawn again whenever the home screen comes back, and a new `clear` menu entry clears the
+  screen and redraws it. It is left out with `NO_COLOR`.
+
 ## [0.2.0] - 2026-11-28
 
 ### Added

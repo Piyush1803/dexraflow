@@ -10,10 +10,12 @@ import pytest
 SNAPSHOTS = Path(__file__).parent / "snapshots"
 
 
-def snapshot(name: str, text: str) -> None:
+def snapshot(name: str, text: str, ascii_only: bool = True) -> None:
+    """`ascii_only=False` for the banner, whose art is drawn with block characters."""
     path = SNAPSHOTS / f"{name}.txt"
     text = text.rstrip() + "\n"
-    assert "\x1b" not in text and all(ord(c) < 128 for c in text), "plain output must be plain ASCII text"
+    assert "\x1b" not in text, "plain output must not hold colour codes"
+    assert not ascii_only or all(ord(c) < 128 for c in text), "plain output must be plain ASCII text"
     if os.environ.get("UPDATE_SNAPSHOTS") or not path.exists():
         path.parent.mkdir(exist_ok=True)
         path.write_text(text, encoding="utf-8", newline="\n")

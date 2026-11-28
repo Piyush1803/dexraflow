@@ -38,7 +38,7 @@ dexraflow = "dexraflow.cli:main"
 include = ["dexraflow*"]
 
 [tool.setuptools.package-data]
-dexraflow = ["default_rules.yaml"]
+dexraflow = ["default_rules.yaml", "assets/*.svg"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

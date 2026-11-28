@@ -1,0 +1,13 @@
+┌─                                                                                               ─┐
+  ████  █████ █   █ ████   ███  █████ █      ███  █   █                           ▄▄ ▄▄▄▄▄         
+  █   █ █      █ █  █   █ █   █ █     █     █   █ █   █                           ██ ▀▀▀▀██▄       
+  █   █ ████    █   ████  █████ ████  █     █   █ █ █ █                           ██▄▄▄   ██       
+  █   █ █      █ █  █  █  █   █ █     █     █   █ ██ ██                           ██▀▀▀   ██       
+  ████  █████ █   █ █   █ █   █ █     █████  ███  █   █                           ██ ▄▄▄▄██▀       
+                                                                                  ▀▀ ▀▀▀▀▀         
+└─                                                                                               ─┘
+  Command-line interface                                                                   v0.2.0
+  Catches and fixes silent leaks in your GTM stack.
+
+  HubSpot connected | writes off | Slack not set
+  Type a number, or ? for help.

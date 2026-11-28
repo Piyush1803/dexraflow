@@ -97,19 +97,20 @@ def test_stopping_the_wizard_writes_nothing(monkeypatch, tmp_path):
 # ---------------------------------------------------------------- the home screen
 def test_the_menu_runs_commands_by_number_or_name_and_comes_back(monkeypatch):
     ran, out = [], []
-    ask = answers("3", "scorecard --days 28", "/help", "bogus", "9", "6", "remind reps after 30 minutes", "6", "", "run", "/quit")
+    ask = answers("3", "scorecard --days 28", "/help", "bogus", "10", "6", "remind reps after 30 minutes", "6", "", "run", "/quit")
     assert home.menu(run=lambda args: ran.append(args) or 0, ask=ask, out=out.append, status=lambda: "status") == 0
     assert ran == [["run", "--dry-run"], ["scorecard", "--days", "28"], ["ask", "remind reps after 30 minutes"],
                    ["run", "--dry-run"]]                               # the menu's run is always a dry run
     text = "\n".join(out)
     assert text.count("Type a number or a command name.") == 1 + len(ran)          # back to the menu after each command
-    assert "'bogus' is not a choice." in text and "'9' is not a choice." in text
+    assert "'bogus' is not a choice." in text and "'10' is not a choice." in text
     assert "a real run is `dexraflow run`" in text and "Bye." in text
     assert "$ dexraflow run --dry-run" in text
 
 
 def test_choices_and_the_screen():
-    assert home.choose("1") == ["demo"] and home.choose(" Doctor ") == ["doctor"] and home.choose("8") == []
+    assert home.choose("1") == ["demo"] and home.choose(" Doctor ") == ["doctor"] and home.choose("9") == []
+    assert home.choose("8") == ["clear"] and home.choose("clear") == ["clear"]
     for leave in ("quit", "/quit", "q", "exit"):
         assert home.choose(leave) == []
     assert home.choose("run --dry-run") == ["run", "--dry-run"] and home.choose("audit --days 30") == ["audit", "--days", "30"]
@@ -117,7 +118,7 @@ def test_choices_and_the_screen():
     lines = home.screen("HubSpot connected | writes off | Slack not set")
     assert lines[0] == f"Dexraflow {__version__}" and lines[1] == "HubSpot connected | writes off | Slack not set"
     names = [m[0] for m in home.MENU]
-    assert names == ["demo", "audit", "run", "scorecard", "suggest", "ask", "doctor", "quit"]
+    assert names == ["demo", "audit", "run", "scorecard", "suggest", "ask", "doctor", "clear", "quit"]
     for name, _, label, _ in home.MENU[:-1]:
         row = next(l for l in lines if f"  {name} " in l)
         assert row.endswith(label) and label in (home.READ_ONLY, home.CHANGES)
