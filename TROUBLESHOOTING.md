@@ -154,6 +154,21 @@ message. Dexraflow removes a lock by itself when its process is gone, or after
 | <a id="dx602"></a>DX602 | bad data | The request could not be carried out as asked. | Check the action id or the value you gave. |
 | <a id="dx901"></a>DX901 | internal | A bug in Dexraflow. | Run the command again with `--debug`, run `dexraflow report-bug`, and open an issue with both. |
 
+## The "/" command list does not open
+
+`dexraflow` with nothing after it opens the "/" command list only in a real terminal, 60
+columns or wider, with colour, and with prompt_toolkit installed. Otherwise it shows the
+numbered menu, which does the same: type a number or a command's name. `--plain` works
+everywhere.
+
+| What you see | Why | What to do |
+|---|---|---|
+| "The "/" command list needs prompt_toolkit" | The `terminal` extra is not installed. | `pip install "dexraflow[terminal]"` (a clone: `pip install -e ".[terminal]"`). |
+| The numbered menu in a narrow window | The window is under 60 columns. | Widen it; the list comes back after the next command. |
+| The numbered menu with `--plain`, `NO_COLOR`, or when the output goes to a file or a pipe | The list needs a terminal with colour. | Leave out `--plain` and unset `NO_COLOR`, or use the numbered menu. |
+| A command is greyed out with "not ready" beside it | Something it needs is missing here. | Do what the line says, in that order: the package first, then the key, then the rules file. |
+| Odd characters or a frozen prompt in an IDE's output panel | That panel is not a full terminal. | Run `dexraflow` in a real terminal, or use `dexraflow --plain`. |
+
 ## Exit codes
 
 A schedule or a monitor can tell a clean run from one that needs a look.
