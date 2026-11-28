@@ -120,7 +120,12 @@ def _demo(out: Callable[[str], None], now: datetime, tmp: Path) -> int:
     out(f"   Run again: {len(again['acted'])} new actions. Nothing is ever done twice.")
 
     step(4, "The scorecard")
-    out("   " + render(weekly(storage, load_rules(rules_path), now, days=21, describe=e.describe)).replace("\n", "\n   "))
+    card = weekly(storage, load_rules(rules_path), now, days=21, describe=e.describe)
+    live = len(report["leads"])
+    out(f"   The scorecard covers the last 21 days, so it counts more than the {live} requests above: it also includes")
+    out(f"   {card['received'] - live} older sample requests that were already in the history ({card['received'] - live} + {live} = {card['received']}).")
+    out("")
+    out("   " + render(card).replace("\n", "\n   "))
 
     step(5, "Suggest: patterns in the history, found with plain code (no AI)")
     rules = load_rules(rules_path)
