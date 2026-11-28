@@ -3,6 +3,10 @@ into a proposed change to rules.yaml, with the numbers behind it.
 
 Input is what storage already holds: lead rows and action rows. Output is a list of
 proposals: {id, kind, title, evidence: [str], changes: [{path, from, to}]}.
+
+A proposal that names an owner says why that owner, with the numbers. When no rep clearly
+stands out, the proposal leaves the owner open: `changes` is empty and `pick` holds the
+field to fill ({path, from}), so the user chooses.
 """
 from __future__ import annotations
 
@@ -31,10 +35,19 @@ def _pct(part: int, whole: int) -> str:
     return f"{100 * part / whole:.0f}%" if whole else "0%"
 
 
-def _proposal(kind: str, title: str, evidence: list[str], rules: dict, changes: list[dict]) -> dict:
+def _proposal(kind: str, title: str, evidence: list[str], rules: dict, changes: list[dict], pick: str | None = None) -> dict:
     full = [{"path": c["path"], "from": schema.get(rules, c["path"]), "to": c["to"]} for c in changes]
-    pid = hashlib.sha1(json.dumps([kind, full], sort_keys=True).encode()).hexdigest()[:6]
-    return {"id": pid, "kind": kind, "title": title, "evidence": evidence, "changes": full}
+    pid = hashlib.sha1(json.dumps([kind, full, pick] if pick else [kind, full], sort_keys=True).encode()).hexdigest()[:6]
+    out = {"id": pid, "kind": kind, "title": title, "evidence": evidence, "changes": full}
+    if pick:
+        out["pick"] = {"path": pick, "from": schema.get(rules, pick)}
+    return out
+
+
+def with_owner(proposal: dict, owner_id: str) -> dict:
+    """A proposal that left the owner open, filled in with the owner the user picked."""
+    pick = proposal["pick"]
+    return {**proposal, "changes": [{"path": pick["path"], "from": pick["from"], "to": owner_id}]}
 
 
 def find_proposals(leads: list[dict], actions: list[dict], rules: dict, owners: dict[str, str],
@@ -59,29 +72,44 @@ def find_proposals(leads: list[dict], actions: list[dict], rules: dict, owners: 
     rate = lambda rs: on_time(rs) / len(rs) if rs else 0.0    # noqa: E731
     out: list[dict] = []
 
-    def best_owner(group: list[dict]) -> str | None:
-        """The rep who answers this group's leads on time most often; else the fallback owner."""
+    def best_owner(group: list[dict]) -> tuple[str | None, str]:
+        """(the rep who clearly answers this group's leads on time most often, why), or
+        (None, why nobody stands out). A rep needs at least two of these leads to count, must
+        do better than the group as a whole, and must not be tied with another rep."""
         by: dict[str, list[dict]] = {}
         for r in group:
             if r["owner"]:
                 by.setdefault(str(r["owner"]), []).append(r)
         ranked = sorted(((rate(rs), len(rs), o) for o, rs in by.items() if len(rs) >= 2 and o in owners), reverse=True)
-        if ranked and ranked[0][0] > rate(group):
-            return ranked[0][2]
-        fb = rules.get("fallback_owner_id")
-        return str(fb) if fb and str(fb) in owners else None
+        did = lambda o: f"answered {on_time(by[o])} of {len(by[o])} of these on time ({_pct(on_time(by[o]), len(by[o]))})"   # noqa: E731
+        said = lambda o: f"{name(o)} {did(o)}"   # noqa: E731
+        if not ranked:
+            return None, "No rep has handled at least two of these leads, so there is nothing to compare."
+        best = ranked[0]
+        if best[0] <= rate(group):
+            return None, f"No rep does better on these leads than the group as a whole. The best: {said(best[2])}."
+        if len(ranked) > 1 and ranked[1][0] == best[0]:
+            return None, f"Two reps are level: {said(best[2])}, and {said(ranked[1][2])}."
+        runner = f" The next best: {said(ranked[1][2])}." if len(ranked) > 1 else " No other rep has handled two or more of them."
+        return best[2], f"Why {name(best[2])}: {did(best[2])}.{runner}"
 
     # 1 and 2: slow days (weekends) and slow hours (outside business hours)
     for kind, flag, field, label in (("slow_weekends", "weekend", "weekend_owner_id", "at the weekend"),
                                      ("slow_after_hours", "after_hours", "after_hours_owner_id", "outside business hours")):
         slow, rest = [r for r in rows if r[flag]], [r for r in rows if not r[flag]]
         if len(slow) >= MIN_LEADS and len(rest) >= MIN_LEADS and rate(slow) <= rate(rest) - GAP and not rules.get(field):
-            owner = best_owner(slow)
+            owner, why = best_owner(slow)
+            evidence = [
+                f"{label.capitalize()}: {on_time(slow)} of {len(slow)} answered inside {window:g} minutes ({_pct(on_time(slow), len(slow))}).",
+                f"All other times: {on_time(rest)} of {len(rest)} ({_pct(on_time(rest), len(rest))}).",
+                why,
+            ]
             if owner:
-                out.append(_proposal(kind, f"Leads that arrive {label} wait much longer. Give them to {name(owner)}.", [
-                    f"{label.capitalize()}: {on_time(slow)} of {len(slow)} answered inside {window:g} minutes ({_pct(on_time(slow), len(slow))}).",
-                    f"All other times: {on_time(rest)} of {len(rest)} ({_pct(on_time(rest), len(rest))}).",
-                ], rules, [{"path": field, "to": owner}]))
+                out.append(_proposal(kind, f"Leads that arrive {label} wait much longer. Give them to {name(owner)}.",
+                                     evidence, rules, [{"path": field, "to": owner}]))
+            else:       # no clear reason to name anyone: the user picks
+                out.append(_proposal(kind, f"Leads that arrive {label} wait much longer. Pick a rep for them.",
+                                     evidence, rules, [], pick=field))
 
     # 3: a rep whose replies are much slower than the rest of the team
     rotation = [str(x) for x in rules.get("rotation_owner_ids") or []]
@@ -142,4 +170,7 @@ def format_proposal(p: dict, owners: dict[str, str] | None = None) -> str:
         return "empty" if v is None else str(v)
     lines = [f"[{p['id']}] {p['title']}"] + [f"    {e}" for e in p["evidence"]]
     lines += [f"    change: {c['path']}: {show(c['path'], c['from'])} -> {show(c['path'], c['to'])}" for c in p["changes"]]
+    if p.get("pick"):
+        lines += [f"    change: {p['pick']['path']}: {show(p['pick']['path'], p['pick']['from'])} -> (you choose)",
+                  f"    apply with: dexraflow suggest apply {p['id']} <owner>"]
     return "\n".join(lines)

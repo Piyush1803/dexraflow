@@ -127,8 +127,9 @@ def _demo(out: Callable[[str], None], now: datetime, tmp: Path) -> int:
     proposals = find_proposals(storage.list_leads(limit=5000), storage.list_actions(limit=5000), rules, OWNERS, rules["timezone"])
     for p in proposals:
         out("   " + format_proposal(p, OWNERS).replace("\n", "\n   "))
-    if proposals:
-        p = proposals[0]
+    ready = [p for p in proposals if p["changes"]]      # one that leaves the owner open needs the user's pick
+    if ready:
+        p = ready[0]
         out(f"\n   $ dexraflow suggest apply {p['id']}")
         old = rules_path.read_text()
         out("   " + rulesfile.diff(old, rulesfile.render(old, p["changes"])).replace("\n", "\n   "))

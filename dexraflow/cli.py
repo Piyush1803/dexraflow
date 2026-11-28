@@ -36,7 +36,7 @@ from .providers import MissingKey, Provider, ProviderError, get_provider
 from .scorecard import render, weekly
 from .sources import get_sources
 from .storage import Storage, open_storage
-from .suggest import find_proposals, format_proposal
+from .suggest import find_proposals, format_proposal, with_owner
 from .util import load_dotenv, utcnow
 
 Out = Callable[[str], None]
@@ -82,7 +82,7 @@ def cmd_action(engine: Engine, verb: str, action_id: str, out: Out = print) -> i
 def cmd_suggest(argv: list[str], storage: Storage, owners: dict[str, str], path: Path, out: Out = print) -> int:
     command, arg = (argv[0] if argv else "list"), (argv[1] if len(argv) > 1 else None)
     if command not in ("list", "apply", "undo", "history"):
-        out("Use: dexraflow suggest [list | apply <id> | undo [n] | history]")
+        out("Use: dexraflow suggest [list | apply <id> [owner] | undo [n] | history]")
         return 1
     if command == "history":
         entries = rulesfile.history(path)
@@ -113,6 +113,16 @@ def cmd_suggest(argv: list[str], storage: Storage, owners: dict[str, str], path:
     if not p:
         out(f"No proposal with id {arg!r}. Run `dexraflow suggest` to see the current ones.")
         return 1
+    if p.get("pick"):                 # the proposal left the owner open: the user names one
+        wanted = " ".join(argv[2:]).strip()
+        chosen = wanted if wanted in owners else next((oid for oid, n in owners.items() if n.lower() == wanted.lower()), None)
+        if not chosen:
+            out(format_proposal(p, owners) + "\n")
+            out(f"'{wanted}' is not one of your reps." if wanted else "This proposal leaves the rep to you.")
+            out(f"Run: dexraflow suggest apply {p['id']} <owner>, with one of: "
+                + ", ".join(f"{n} ({oid})" for oid, n in sorted(owners.items(), key=lambda kv: kv[1])))
+            return 1
+        p = with_owner(p, chosen)
     known = set(owners) | set(rules.get("rotation_owner_ids") or []) | {rules[k] for k in schema.OWNERS if rules.get(k)}
     problems = schema.validate(p["changes"], rules, known) or schema.risks(rules, schema.apply_changes(rules, p["changes"]), len(known))
     if problems:
