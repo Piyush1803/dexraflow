@@ -1,12 +1,34 @@
 name: CI
 
+# What runs, to keep the minutes of a private repository low (each job is billed in whole
+# minutes; macOS minutes count 10 times and Windows minutes twice):
+#   * a pull request marked ready for review, and every push to main: Python 3.10, 3.11, 3.12;
+#   * a draft pull request: Python 3.12 only;
+#   * Linux only. "Run workflow" (workflow_dispatch) with "all systems" ticked adds macOS and
+#     Windows, for a release or a change that touches paths, terminals or encodings;
+#   * a change that touches only documentation or images skips this workflow; docs.yml runs
+#     the tests that read those files instead, and commits.yml checks the commit messages;
+#   * a newer commit on the same pull request cancels the run still going for the older one.
 on:
   push:
     branches: [main]
+    paths-ignore: ["**.md", "docs/**", "LICENSE"]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore: ["**.md", "docs/**", "LICENSE"]
+  workflow_dispatch:
+    inputs:
+      all_systems:
+        description: "Also run on macOS and Windows"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}    # every commit on main keeps its result
 
 jobs:
   tests:
@@ -15,8 +37,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        python-version: ["3.10", "3.11", "3.12"]
+        os: ${{ fromJSON(inputs.all_systems && '["ubuntu-latest", "macos-latest", "windows-latest"]' || '["ubuntu-latest"]') }}
+        python-version: ${{ fromJSON((github.event_name == 'pull_request' && github.event.pull_request.draft) && '["3.12"]' || '["3.10", "3.11", "3.12"]') }}
     defaults:
       run:
         shell: bash
@@ -28,6 +50,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
 
       - name: Build the package
         run: |
@@ -68,13 +92,3 @@ jobs:
           if grep -q "Traceback" ../doctor.txt; then exit 1; fi
           "$BIN/dexraflow" report-bug
           if [ -n "$(ls -A)" ]; then echo "the setup check left files behind:"; ls -A; exit 1; fi
-
-  commit-messages:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Check that commit messages follow Conventional Commits
-        run: scripts/check-commits.sh "origin/${{ github.base_ref }}..${{ github.event.pull_request.head.sha }}"
