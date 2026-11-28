@@ -10,6 +10,8 @@ connector, a lead source and a notifier. Each declares:
   env_vars      the environment variables it reads, for the docs
   promises      optional: what the tool promises to do, so it can be checked for silent
                 breaks (see promises.py and docs/promises.md)
+  coverage_notes  optional: what this tool cannot show, one sentence each; the audit and
+                the setup check repeat them under what they cannot see
 
 The engine reads `capabilities` and skips any check or action a connector cannot support,
 and says so, instead of failing half way.
@@ -59,6 +61,7 @@ class Connector:
     capabilities: frozenset[str] = frozenset()
     env_vars: tuple[str, ...] = ()
     promises: tuple = ()            # Promise objects; empty for a connector that declares none
+    coverage_notes: tuple[str, ...] = ()
 
     def __init_subclass__(cls, **kwargs: object) -> None:
         """A promise that is not well formed is refused here, when the class is defined,

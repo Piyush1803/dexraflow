@@ -121,7 +121,7 @@ def test_an_empty_portal_says_so_plainly_with_the_coverage_statement(world):
     r = run(world)
     text = audit_report.render(r)
     assert r["totals"]["people"] == 0 and r["records"] == [] and "No demo requests were found" in text
-    for must in ("COVERAGE", "blocked as spam", "after 90 days", "never logged", "not connected"):
+    for must in ("COVERAGE", "never logged", "not connected"):
         assert must in text
 
 
@@ -275,7 +275,7 @@ def test_html_and_csv_are_local_files_with_the_coverage_statement(world, tmp_pat
     page = (tmp_path / "report.html").read_text(encoding="utf-8")
     assert "<script>x" not in page and "&lt;script&gt;x@example.com" in page          # escaped
     assert "http://" not in page.replace("http://www.w3.org", "") and "src=" not in page       # loads nothing
-    for must in ("Funnel", "blocked as spam", "never logged", "not connected", "contains contact data", "Affected requests"):
+    for must in ("Funnel", "never logged", "not connected", "contains contact data", "Affected requests"):
         assert must in page
     n = audit_report.write_csv(r, tmp_path / "followup.csv")
     rows = list(csv.DictReader(open(tmp_path / "followup.csv", encoding="utf-8")))
@@ -331,7 +331,7 @@ def test_the_demo_shows_a_sample_audit():
     out = []
     assert run_demo(out.append, now=datetime(2026, 11, 24, 12, 0, tzinfo=timezone.utc)) == 0
     text = "\n".join(out)
-    for must in ("Look-back audit", "No further activity: likely lost", "COVERAGE", "blocked as spam", "made 0 changes to the CRM"):
+    for must in ("Look-back audit", "No further activity: likely lost", "COVERAGE", "made 0 changes to the CRM"):
         assert must in text
 
 

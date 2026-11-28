@@ -19,6 +19,8 @@ class HubSpotForms(LeadSource):
     status = "official"
     env_vars = ("HUBSPOT_ACCESS_TOKEN", "HUBSPOT_PORTAL_ID")
     promises = (TYPES["form_to_contact"],)      # a form fill becomes a contact (rules.yaml: form_to_contact_minutes)
+    coverage_notes = ("Submissions HubSpot blocked as spam. They are not available through the API, and HubSpot "
+                      "deletes them after 90 days.",)
 
     def __init__(self) -> None:
         self._labels: dict[str, str] | None = None      # form id -> how it is shown, filled on first use

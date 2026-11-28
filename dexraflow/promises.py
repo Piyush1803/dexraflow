@@ -159,3 +159,48 @@ TYPES: dict[str, Promise] = {p.name: validate(p) for p in (
             Side("first step sent", "first steps sent; the id is the contact id", "first_touch_sent", "read_sends"),
             1440, fuzzy=True, min_rate=0.9),
 )}
+
+
+# ---------------------------------------------------------------- what can be checked
+_CRM_FAMILY = ("read_contacts", "read_owners", "read_replies", "read_deals")
+
+
+def _supplies(connector: object, side: Side) -> bool:
+    return side.needs is None or side.needs in (getattr(connector, "capabilities", None) or ())
+
+
+def _kind(connector: object) -> str:
+    mro = {c.__name__ for c in type(connector).__mro__} | {c.__name__ for c in getattr(connector, "__mro__", ())}
+    return "crm" if "CRM" in mro else "source" if "LeadSource" in mro else "other"
+
+
+def coverage(connectors: Iterable[object]) -> list[str]:
+    """One sentence for every side of a declared promise that none of the connected
+    connectors can supply: "The X connector does not expose Y, so the promise Z was not
+    checked." A side that cannot be supplied is never a failure; it is only not checked.
+    `connectors` may be classes or instances."""
+    tools = [c for c in connectors if c is not None]
+    out: list[str] = []
+    for owner in tools:
+        for p in getattr(owner, "promises", ()) or ():
+            for side in (p.goes_in, p.comes_out):
+                if any(_supplies(t, side) for t in tools):
+                    continue
+                expected = owner
+                if side.needs in _CRM_FAMILY:                    # a CRM read: the CRM is the tool that should expose it
+                    expected = next((t for t in tools if _kind(t) == "crm"), owner)
+                sentence = (f"The {getattr(expected, 'name', 'connected')} connector does not expose \"{side.event}\", "
+                            f"so the promise \"{p.title}\" was not checked.")
+                if sentence not in out:
+                    out.append(sentence)
+    return out
+
+
+def tool_notes(connectors: Iterable[object]) -> list[str]:
+    """What each connected tool says it cannot show (its `coverage_notes`), in order, once each."""
+    out: list[str] = []
+    for c in connectors:
+        for note in getattr(c, "coverage_notes", ()) or ():
+            if note not in out:
+                out.append(note)
+    return out
