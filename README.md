@@ -98,7 +98,7 @@ flowchart LR
 ## Try it in one minute
 
 No accounts and no keys. The demo runs on built-in made-up data, and nothing leaves your
-machine.
+machine. Python 3.10 to 3.12 is supported.
 
 ```bash
 pip install git+https://github.com/dexraflow/dexraflow.git
@@ -116,8 +116,11 @@ report, act, approve and undo.
 <summary><b>See what the demo prints</b> (shortened)</summary>
 
 ```text
-DEXRAFLOW DEMO: made-up data, no accounts, no keys, nothing leaves this machine.
-Five demo requests just came in. Four of them are stuck in different places.
+A walk-through on made-up data: five new demo requests, four of them stuck.
+
+What you will see
+  DEXRAFLOW DEMO: made-up data, no accounts, no keys, nothing leaves this machine.
+  Five demo requests just came in. Four of them are stuck in different places.
 
  1. Every write starts off: `dexraflow run` only reports
    Followed 5 demo requests. Nothing was changed.
@@ -161,13 +164,18 @@ words, and a look back at what was lost before Dexraflow was installed.
    Scope names are from HubSpot's API reference, checked on 24 November 2026. Tasks have no
    scope of their own; HubSpot lists `crm.objects.contacts.write` for creating one.
 
-2. **Copy the settings file and fill it in.**
+2. **Connect it.** Run `dexraflow` with no arguments, in the folder you will run it from.
 
    ```bash
-   cp .env.example .env
+   dexraflow
    ```
 
-   Set `HUBSPOT_ACCESS_TOKEN` and `HUBSPOT_PORTAL_ID`. Leave `ALLOWED_WRITE_PORTALS` empty for now.
+   With no `.env` in the folder it asks for the access token (hidden as you type), the
+   portal id and, if you want one, a Slack webhook. It writes `.env` with only those values,
+   readable only by you, then runs the setup check. It never switches writes on.
+
+   You can also copy `.env.example` to `.env` and fill it in by hand. Leave
+   `ALLOWED_WRITE_PORTALS` empty for now.
 
 3. **Copy `rules.yaml`** from this repository and put your demo form's id under
    `hubspot_form_ids`. Set `timezone` to your team's time zone.
@@ -198,6 +206,7 @@ Add `SLACK_WEBHOOK_URL` to get messages in Slack. Without it they are printed in
 
 | Command | What it does | Changes your CRM? |
 |---|---|---|
+| `dexraflow` | The home screen: a menu of the commands below, and the setup on the first run | No (its run is always a dry run) |
 | `dexraflow demo` | The whole flow on made-up data | No |
 | `dexraflow doctor` | Checks the setup, with a fix for each problem | No |
 | `dexraflow run` | Follows demo requests and acts on the stuck ones | Only rules you turned on |
@@ -210,6 +219,12 @@ Add `SLACK_WEBHOOK_URL` to get messages in Slack. Without it they are printed in
 | `dexraflow ask "..."` | Changes the rules in plain words | No (it changes `rules.yaml` after you say yes) |
 | `dexraflow connector list` | The connectors and their status | No |
 | `dexraflow report-bug` | A summary that is safe to paste into an issue | No |
+
+Each result starts with a one-sentence verdict, then a short summary, the requests worth
+following up, the details, and a "Next:" line with the most useful command to run now.
+Colour is used only in a terminal. Add `--plain` for plain text (also used automatically
+when the output goes to a file or a pipe, or when `NO_COLOR` is set), and `--mask` to hide
+the middle of email addresses for screenshots and recordings.
 
 Something went wrong? Every error has a code, a likely cause and a next step. Look the code
 up in [TROUBLESHOOTING.md](TROUBLESHOOTING.md), or add `--debug` to the command.
@@ -391,6 +406,25 @@ Connect the rep's inbox to HubSpot, or log the reply on the contact.
 
 Leads from any form tool can come in through the webhook (see [More it can do](#more-it-can-do)).
 For another CRM, a connector is one file: see [CONNECTORS.md](CONNECTORS.md).
+
+</details>
+
+<details>
+<summary><b><code>ModuleNotFoundError</code> on macOS</b></summary>
+
+The virtual environment is probably in a folder that iCloud syncs, such as Desktop or
+Documents. iCloud can mark files in it as hidden, and Python then skips them. Run this in
+the project folder:
+
+```bash
+chflags -R nohidden .venv
+```
+
+Or keep the virtual environment outside iCloud-synced folders, for example:
+
+```bash
+python3 -m venv ~/.venvs/dexraflow && source ~/.venvs/dexraflow/bin/activate
+```
 
 </details>
 
