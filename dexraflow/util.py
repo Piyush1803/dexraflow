@@ -47,12 +47,28 @@ def elapsed(delta: timedelta) -> str:
     return f"{s // 86400} days"
 
 
+def read_text(path: str | Path) -> str:
+    """A text file as UTF-8, whatever the system's own default is. Line ends become \\n."""
+    return Path(path).read_text(encoding="utf-8-sig")
+
+
+def write_text(path: str | Path, text: str) -> None:
+    """Write UTF-8 text, keeping the file's own line ends (a file edited on Windows stays CRLF)."""
+    p = Path(path)
+    try:
+        newline = "\r\n" if p.exists() and b"\r\n" in p.read_bytes() else "\n"
+    except OSError:
+        newline = "\n"
+    with open(p, "w", encoding="utf-8", newline=newline) as f:
+        f.write(text)
+
+
 def load_dotenv(path: str | Path = ".env") -> None:
     """Read KEY=value lines from a .env file into the environment (existing values win)."""
     p = Path(path)
     if not p.exists():
         return
-    for line in p.read_text().splitlines():
+    for line in read_text(p).splitlines():
         line = line.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue

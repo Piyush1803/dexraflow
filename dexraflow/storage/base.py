@@ -16,7 +16,7 @@ LEAD_FIELDS = ("lead_key", "account_id", "email", "contact_id", "source", "submi
 
 
 class StorageError(RuntimeError):
-    pass
+    code = "DX502"
 
 
 class Storage(ABC):
@@ -50,3 +50,30 @@ class Storage(ABC):
     @abstractmethod
     def list_leads(self, since: str | None = None, limit: int = 500) -> list[dict]:
         """Newest first by started_at."""
+
+    # -- safety: optional for a backend, with safe defaults ---------------------
+    def check(self) -> None:
+        """Raise StorageError unless storage can be read and written right now. Changes nothing.
+        The engine calls this before a run, so a storage problem stops it before any CRM write."""
+
+    def lock_path(self):
+        """Where the run lock for this storage lives, or None when it needs none."""
+        return None
+
+    # Messages a notifier did not take, kept until the next run. The defaults keep them in
+    # memory only; a backend that should survive a restart stores them (SQLite does).
+    def queue_message(self, key: str, text: str, card: dict | None = None) -> bool:
+        """Keep a message for later. One per `key`, ever. Returns False when it was already kept."""
+        box = self.__dict__.setdefault("_outbox", [])
+        if any(m["key"] == key for m in box):
+            return False
+        box.append({"id": len(box) + 1, "key": key, "text": text, "card": card})
+        return True
+
+    def queued_messages(self, limit: int = 50) -> list[dict]:
+        """Oldest first: [{id, key, text, card}]."""
+        return list(self.__dict__.get("_outbox", []))[:limit]
+
+    def delete_message(self, message_id: int | str) -> None:
+        box = self.__dict__.get("_outbox", [])
+        box[:] = [m for m in box if str(m["id"]) != str(message_id)]

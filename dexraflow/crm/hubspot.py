@@ -11,12 +11,13 @@ from __future__ import annotations
 
 import logging
 import os
-import time
 from datetime import datetime, timezone
 from typing import Any
+from urllib.parse import urlsplit
 
 import requests
 
+from .. import http
 from ..capabilities import CRM_ALL, READ_DEALS
 from ..config import allowed_write_accounts
 from ..util import parse_ts
@@ -38,6 +39,9 @@ TASK_TO_CONTACT = 204   # HubSpot association type "Task to contact"
 class HubSpotError(CRMError):
     status: int | None = None
     body: Any = None
+    code = "DX601"
+    ambiguous = False      # True when a write may or may not have reached HubSpot
+    detail: str | None = None   # the method and address of the call: shown only with --debug, never logged
 
 
 def scopes_from_error(body: Any, action: str) -> list[str]:
@@ -74,35 +78,56 @@ class HubSpotCRM(CRM):
         self._s.headers.update({"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
         self._token_portal: str | None = None
         self.scope_gaps: set[str] = set()     # read scopes found missing (never fatal)
+        self.server_date: str | None = None   # HubSpot's clock, from the last answer (used by `doctor`)
 
     @classmethod
     def from_env(cls) -> "HubSpotCRM":
         token, portal = os.environ.get("HUBSPOT_ACCESS_TOKEN", ""), os.environ.get("HUBSPOT_PORTAL_ID", "")
         if not token or not portal:
-            raise CRMError("Set HUBSPOT_ACCESS_TOKEN and HUBSPOT_PORTAL_ID in .env (see .env.example). "
+            err = CRMError("Set HUBSPOT_ACCESS_TOKEN and HUBSPOT_PORTAL_ID in .env (see .env.example). "
                            "To try Dexraflow without an account, run: dexraflow demo")
+            err.code = "DX102"
+            raise err
         return cls(token, portal, app_domain=os.environ.get("HUBSPOT_APP_DOMAIN") or "app.hubspot.com")
 
     # -- transport --------------------------------------------------------------
-    def _call(self, method: str, url: str, **kw: Any) -> dict:
-        for attempt in range(4):
-            r = self._s.request(method, url, timeout=self._timeout, **kw)
-            if r.status_code == 429 or r.status_code >= 500:
-                time.sleep(2 ** attempt)
-                continue
-            if r.status_code >= 400:
-                err = HubSpotError(f"{method} {url.split('?')[0]} -> HTTP {r.status_code}")
-                err.status = r.status_code
-                try:
-                    err.body = r.json()
-                except ValueError:
-                    err.body = None
-                raise err
+    def _call(self, method: str, url: str, *, repeatable: bool = True, **kw: Any) -> dict:
+        """One request, with a timeout and retries (see dexraflow/http.py). `repeatable` is
+        False for a call that creates something: it is then retried only when HubSpot
+        clearly did not act on it."""
+        # The message never holds the request address: its path can carry a record id.
+        where, host = f"{method} {url.split('?')[0]}", urlsplit(url).netloc or "api.hubapi.com"
+        try:
+            r = http.send(lambda: self._s.request(method, url, timeout=self._timeout, **kw), repeatable=repeatable)
+        except http.Unreachable as e:
+            err = HubSpotError(f"Could not reach HubSpot at {host} ({e.reason})")
+            err.code, err.ambiguous, err.detail = "DX501", e.ambiguous, where
+            raise err from e
+        self.server_date = (getattr(r, "headers", None) or {}).get("Date") or self.server_date
+        if r.status_code >= 400:
+            status = r.status_code
+            if status == 429:
+                err = HubSpotError(f"HubSpot at {host} is limiting requests and kept doing so after {http.ATTEMPTS} tries")
+                err.code = "DX401"
+            elif status >= 500:
+                err = HubSpotError(f"HubSpot at {host} had a temporary failure (HTTP {status})")
+                err.code, err.ambiguous = "DX501", not repeatable
+            elif status == 401:
+                err = HubSpotError("HubSpot rejected the access token (HTTP 401)")
+                err.code = "DX201"
+            else:
+                err = HubSpotError(f"HubSpot answered HTTP {status} to a {method} request")
+                err.code = "DX301" if status == 403 else "DX601"
+            err.status, err.detail = status, where
             try:
-                return r.json() if r.text else {}
+                err.body = r.json()
             except ValueError:
-                return {}
-        raise HubSpotError(f"{method} {url.split('?')[0]} failed after retries")
+                err.body = None
+            raise err
+        try:
+            return r.json() if r.text else {}
+        except ValueError:
+            return {}
 
     def write(self, method: str, url: str, *, action: str, **kw: Any) -> dict:
         """THE write guard: every change to HubSpot goes through here."""
@@ -113,7 +138,7 @@ class HubSpotCRM(CRM):
         if self._token_portal != self.account_id:
             raise WriteRefused(f"write refused ({action}): the token belongs to another portal than {self.account_id}")
         try:
-            return self._call(method, url, **kw)
+            return self._call(method, url, repeatable=method != "POST", **kw)   # a POST creates a record
         except HubSpotError as e:
             if e.status == 403:
                 raise MissingScope(action, scopes_from_error(e.body, action)) from e

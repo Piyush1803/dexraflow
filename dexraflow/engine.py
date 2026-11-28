@@ -8,6 +8,10 @@ check whether it is due, then follows the mode in rules.yaml:
 
 Every action is one row in the action log, at most one per (lead, check), so nothing is
 ever done twice. Owner changes can be undone.
+
+When something outside fails, the run does not stop halfway: the item is skipped, recorded
+and reported, and the rest continues. An action is marked "applying" before the CRM is
+touched, so a run that dies in the middle leaves a record of exactly where it stopped.
 """
 from __future__ import annotations
 
@@ -17,8 +21,11 @@ from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
+import requests
+
 from . import checks as checks_pkg
-from .capabilities import IN_WORDS, READ_REPLIES
+from .capabilities import IN_WORDS, READ_REPLIES, ConnectorError
+from .errors import CATALOG, code_of, mask
 from .checks import Check, NotUndoable
 from .crm import CRM, CRMError, MissingScope, WriteRefused
 from .notify import Notifier
@@ -28,7 +35,12 @@ from .util import elapsed, iso, parse_ts, utcnow
 log = logging.getLogger("dexraflow.engine")
 
 BLOCKED = "blocked: missing scope"
+APPLYING = "applying"                    # set just before the CRM is touched; left behind only by a run that died
 DONE = ("applied", "undone", "skipped")
+OUTSIDE = (ConnectorError, requests.RequestException)    # a connector or the network failed: skip the item, go on
+MAX_TRIES = 5                            # how often a failed action is tried again by later runs
+NOTHING_CHANGED = "Nothing was changed in the CRM. It is safe to try again."
+MAYBE_CHANGED = "It is not known whether the change reached the CRM. Look at the record before trying again."
 DT_FIELDS = ("submitted_at", "created_at", "started_at", "owner_assigned_at", "replied_at")
 
 
@@ -102,13 +114,38 @@ def to_row(lead: dict) -> dict:
     return row
 
 
-def build_leads(ctx: Context, sources: list, now: datetime) -> list[dict]:
-    """One lead per email: its form fill, its contact, its owner and its first logged reply."""
+def skip(kind: str, name: str, error: BaseException) -> dict:
+    """A record of one item a run could not handle: what it was, the error code, and why."""
+    code = code_of(error)
+    log.error("code=%s skipped %s: %s", code, kind, type(error).__name__)       # no lead data in the log
+    return {"kind": kind, "name": name, "code": code, "type": CATALOG[code][0], "reason": mask(str(error))[:200]}
+
+
+def build_leads(ctx: Context, sources: list, now: datetime, skipped: list | None = None) -> list[dict]:
+    """One lead per email: its form fill, its contact, its owner and its first logged reply.
+
+    With a `skipped` list, a source or a lead that cannot be read is put on that list and left
+    out, and the rest are returned. Without one, the first failure is raised.
+    A lead whose contact could not be looked up is never treated as "has no contact".
+    """
     since = now - timedelta(days=int(ctx.rules.get("lookback_days", 7)))
     account = ctx.crm.account_id
-    submissions = sorted((s for src in sources for s in src.fetch(since, now, ctx) if s.get("email")),
-                         key=lambda s: s["submitted_at"])
-    by_email = {c["email"]: c for c in ctx.crm.contacts_created_between(since, now) if c.get("email")}
+    found: list[dict] = []
+    for src in sources:
+        try:
+            found += [s for s in src.fetch(since, now, ctx) if s.get("email")]
+        except OUTSIDE as e:
+            if skipped is None:
+                raise
+            skipped.append(skip("lead source", getattr(src, "name", "source"), e))
+    submissions = sorted(found, key=lambda s: s["submitted_at"])
+    try:
+        by_email = {c["email"]: c for c in ctx.crm.contacts_created_between(since, now) if c.get("email")}
+    except OUTSIDE as e:
+        if skipped is None:
+            raise
+        skipped.append(skip("contact list", ctx.crm.name, e))
+        by_email = {}
     known = {r["lead_key"]: r for r in ctx.storage.list_leads(since=since.isoformat(), limit=5000)}
     leads: dict[str, dict] = {}
     for s in submissions:                                  # the earliest submission starts the clock
@@ -118,23 +155,34 @@ def build_leads(ctx: Context, sources: list, now: datetime) -> list[dict]:
             "source": s.get("source") or "Form", "submitted_at": s["submitted_at"], "created_at": None,
             "owner_id": None, "owner_name": None, "owner_assigned_at": None, "replied_at": None, "reply_kind": None,
             "origin": s.get("origin"), "fields": s.get("fields"), "values": s.get("values") or {}})
+    unreadable: set[str] = set()
     for email, lead in leads.items():
-        contact = by_email.get(email) or ctx.crm.contact_by_email(email)
-        previous = known.get(lead["lead_key"]) or {}
-        if contact:
-            lead.update(contact_id=contact["id"], created_at=contact["created_at"], owner_id=contact.get("owner_id"),
-                        owner_assigned_at=contact.get("owner_assigned_at") if contact.get("owner_id") else None)
-            if lead["owner_id"]:
-                lead["owner_name"] = ctx.owner_name(lead["owner_id"])
-            if previous.get("replied_at"):
-                lead.update(replied_at=parse_ts(previous["replied_at"]), reply_kind=previous.get("reply_kind"))
-            elif ctx.crm.supports(READ_REPLIES):      # a reply counts from the request (or from contact creation, whichever is later)
-                after = max(contact["created_at"], lead["submitted_at"] - timedelta(minutes=15))
-                reply = ctx.crm.first_reply(contact["id"], after)
-                if reply:
-                    lead.update(replied_at=reply.get("at") or now, reply_kind=reply.get("kind"))
-        lead["started_at"] = lead["submitted_at"] or lead["created_at"]
-    return sorted(leads.values(), key=lambda l: l["started_at"], reverse=True)
+        try:
+            _fill(ctx, lead, by_email.get(email), known.get(lead["lead_key"]) or {}, now)
+        except OUTSIDE as e:
+            if skipped is None:
+                raise
+            skipped.append(skip("lead", email, e))
+            unreadable.add(email)
+    return sorted((l for e, l in leads.items() if e not in unreadable), key=lambda l: l["started_at"], reverse=True)
+
+
+def _fill(ctx: Context, lead: dict, contact: dict | None, previous: dict, now: datetime) -> None:
+    """Add the contact, the owner and the first logged reply to one lead."""
+    contact = contact or ctx.crm.contact_by_email(lead["email"])
+    if contact:
+        lead.update(contact_id=contact["id"], created_at=contact["created_at"], owner_id=contact.get("owner_id"),
+                    owner_assigned_at=contact.get("owner_assigned_at") if contact.get("owner_id") else None)
+        if lead["owner_id"]:
+            lead["owner_name"] = ctx.owner_name(lead["owner_id"])
+        if previous.get("replied_at"):
+            lead.update(replied_at=parse_ts(previous["replied_at"]), reply_kind=previous.get("reply_kind"))
+        elif ctx.crm.supports(READ_REPLIES):      # a reply counts from the request (or from contact creation, whichever is later)
+            after = max(contact["created_at"], lead["submitted_at"] - timedelta(minutes=15))
+            reply = ctx.crm.first_reply(contact["id"], after)
+            if reply:
+                lead.update(replied_at=reply.get("at") or now, reply_kind=reply.get("kind"))
+    lead["started_at"] = lead["submitted_at"] or lead["created_at"]
 
 
 class Engine:
@@ -151,13 +199,20 @@ class Engine:
     # -- the run ---------------------------------------------------------------
     def run(self, now: datetime | None = None, dry_run: bool = False) -> dict:
         """Returns {"leads": [...], "acted": [action rows], "would": [what an off rule or a dry
-        run would do], "skipped": [checks the CRM connector cannot support, and why]}."""
+        run would do], "skipped": [checks the CRM connector cannot support, and why],
+        "skipped_items": [sources and leads left out because something outside failed],
+        "attention": [earlier actions that failed or were interrupted], "resent": number of
+        kept messages delivered}."""
         now = now or utcnow()
-        leads = build_leads(self.ctx, self.sources, now)
+        self.ctx.storage.check()             # storage must work before anything is read or changed
+        report: dict[str, Any] = {"leads": [], "acted": [], "would": [], "skipped": [], "skipped_items": [],
+                                  "attention": [], "resent": 0, "backfilled": 0}
+        if not dry_run:
+            report["resent"] = self.resend()
+        leads = report["leads"] = build_leads(self.ctx, self.sources, now, report["skipped_items"])
         if not dry_run:
             for lead in leads:
                 self.ctx.storage.upsert_lead(to_row(lead))
-        report: dict[str, Any] = {"leads": leads, "acted": [], "would": [], "skipped": [], "backfilled": 0}
         usable = []
         for check in self.checks:        # a check the connector cannot support is skipped, and said so
             missing = self.ctx.crm.missing(*check.requires)
@@ -171,10 +226,15 @@ class Engine:
             if self._backfilled(lead):     # found by the look-back audit: reported there, never acted on
                 report["backfilled"] += 1
                 continue
-            for check in usable:
-                reason = check.due(lead, self.ctx.rules, now)
-                if reason:
-                    self._handle(lead, check, reason, dry_run, report)
+            try:
+                for check in usable:
+                    reason = check.due(lead, self.ctx.rules, now)
+                    if reason:
+                        self._handle(lead, check, reason, dry_run, report)
+            except OUTSIDE as e:             # this lead is left for the next run; the others go on
+                report["skipped_items"].append(skip("lead", lead["email"], e))
+        if report["skipped_items"] and not dry_run:
+            self._tell_skipped(report["skipped_items"])
         return report
 
     def _backfilled(self, lead: dict) -> bool:
@@ -184,6 +244,32 @@ class Engine:
         cutoff = parse_ts(stored.get("backfilled_at")) if stored.get("backfilled") else None
         return bool(cutoff and lead.get("started_at") and lead["started_at"] <= cutoff)
 
+    def resend(self) -> int:
+        """Deliver messages an earlier run could not send. Stops at the first one that fails again."""
+        sent = 0
+        for m in self.ctx.storage.queued_messages():
+            if not self._send(m["text"], m.get("card")):
+                break
+            self.ctx.storage.delete_message(m["id"])
+            sent += 1
+        return sent
+
+    def _send(self, text: str, card: dict | None) -> bool:
+        try:
+            return bool(self.ctx.notifier.send(text, card))
+        except Exception as e:               # a notifier must never stop the run
+            log.error("code=%s the notifier failed: %s", code_of(e), type(e).__name__)
+            return False
+
+    def _tell_skipped(self, items: list[dict]) -> None:
+        """One message with counts and error codes only: no names and no addresses."""
+        counts: dict[str, int] = {}
+        for i in items:
+            counts[f"{i['code']} {i['type']}"] = counts.get(f"{i['code']} {i['type']}", 0) + 1
+        what = ", ".join(f"{n} × {k}" for k, n in sorted(counts.items()))
+        self._send(f"Dexraflow skipped {len(items)} item(s) in this run because something outside failed ({what}). "
+                   f"Nothing was half-changed. They are picked up on the next run.", None)
+
     def _handle(self, lead: dict, check: Check, reason: str, dry_run: bool, report: dict) -> None:
         existing = self.ctx.storage.find_action(lead["lead_key"], check.name)
         mode = (self.ctx.rules.get("actions") or {}).get(check.action, "off")
@@ -192,6 +278,12 @@ class Engine:
                 row = self.apply(existing["id"])           # the permission may have been added since
                 if row["status"] != BLOCKED:
                     report["acted"].append(row)
+            elif existing["status"] == "failed" and not existing.get("uncertain") and existing["mode"] == "auto" \
+                    and mode == "auto" and not dry_run and int(existing.get("tries") or 1) < MAX_TRIES:
+                row = self.apply(existing["id"])           # nothing was changed last time, so trying again is safe
+                report["acted" if row["status"] != "failed" else "attention"].append(row)
+            elif existing["status"] in ("failed", APPLYING):
+                report["attention"].append(existing)
             return
         if mode == "off" or dry_run:
             report["would"].append({"email": lead["email"], "check": check.name, "action": check.action,
@@ -214,17 +306,24 @@ class Engine:
         report["acted"].append(row)
 
     # -- apply and undo (also used by the command line) -------------------------
-    def apply(self, action_id: int | str) -> dict:
+    def apply(self, action_id: int | str, force: bool = False) -> dict:
         row = self.ctx.storage.get_action(action_id)
         if not row:
             raise ActionError(f"action {action_id} not found")
         if row["status"] in DONE:
             return row                                     # idempotent: never act twice
         check = self._check(row["check_name"])
+        was = row["status"]
+        if (was == APPLYING or row.get("uncertain")) and not check.retry_safe and not force:
+            raise ActionError(f"action {action_id} ({row['action'].replace('_', ' ')}) was interrupted and may already have "
+                              f"happened. Look at the record in the CRM. If it did not happen, run: dexraflow apply {action_id} --force")
+        # Written before the CRM is touched: if storage fails here, nothing is changed; if the
+        # process dies after here, the row says the action was in progress.
+        row = self.ctx.storage.update_action(row["id"], status=APPLYING, tries=int(row.get("tries") or 0) + 1)
         try:
             changes = check.apply(self.ctx, row) or {}
         except MissingScope as e:
-            first_time = row["status"] != BLOCKED
+            first_time = was != BLOCKED
             row = self.ctx.storage.update_action(row["id"], status=BLOCKED, note=f"missing scope: {', '.join(e.scopes) or 'unknown'}")
             log.error("action %s blocked: add the scope %s to the CRM token, then run `dexraflow apply %s`",
                       row["id"], ", ".join(e.scopes), row["id"])
@@ -232,16 +331,21 @@ class Engine:
                 self._tell(row)
             return row
         except WriteRefused as e:
-            log.error("action %s refused by the write guard: %s", row["id"], e)
+            log.error("code=DX302 action %s refused by the write guard", row["id"])
             return self.ctx.storage.update_action(row["id"], status="refused", note=str(e))
-        except CRMError as e:
-            log.error("action %s failed: %s", row["id"], e)
-            return self.ctx.storage.update_action(row["id"], status="failed", note=str(e)[:160])
+        except Exception as e:               # the CRM, the network, or a bug: record it, never leave it half-said
+            uncertain = bool(getattr(e, "ambiguous", False)) or not isinstance(e, OUTSIDE)
+            code = code_of(e)
+            log.error("code=%s action %s failed (%s)", code, row["id"], type(e).__name__)
+            return self.ctx.storage.update_action(
+                row["id"], status="failed", uncertain=uncertain, error_code=code,
+                note=f"{mask(str(e))[:160]}. {MAYBE_CHANGED if uncertain else NOTHING_CHANGED} "
+                     f"The log entry was kept and no message was sent.")
         lead_update = changes.pop("lead_update", None)
         changes.setdefault("status", "applied")
         if changes["status"] == "applied":
             changes.setdefault("note", None)
-        row = self.ctx.storage.update_action(row["id"], **changes)
+        row = self.ctx.storage.update_action(row["id"], uncertain=False, error_code=None, **changes)
         self._sync_lead(row, lead_update)
         self._tell(row)
         return row
@@ -314,5 +418,10 @@ class Engine:
         facts = [("Lead", self.ctx.link(row)), ("Owner", owner), ("Why", row["reason"].capitalize()),
                  ("Waiting since the request", elapsed(utcnow() - started) if started else None), ("Form", lead.get("source"))]
         text = f"{title}. {sentence}" + (f" {next_step.replace('*', '')}" if next_step else "")
-        self.ctx.notifier.send(text, {"title": title, "sentence": sentence, "facts": facts, "next_step": next_step,
-                                      "footer": f"Dexraflow action {rid} · {row['mode']} mode", "colour": colour})
+        card = {"title": title, "sentence": sentence, "facts": facts, "next_step": next_step,
+                "footer": f"Dexraflow action {rid} · {row['mode']} mode", "colour": colour}
+        ready = getattr(self.ctx.notifier, "ready", None)
+        if not self._send(text, card) and (ready() if callable(ready) else True):
+            # The notifier is set up but did not take the message: keep it for the next run.
+            # One per action and status, so a message is never sent twice.
+            self.ctx.storage.queue_message(f"{rid}:{status}", text, card)

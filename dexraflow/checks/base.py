@@ -30,6 +30,7 @@ class Check(ABC):
     undoable = False
     meaning = ""       # one sentence for the rules schema and the README
     requires: tuple[str, ...] = ()   # CRM capabilities this check cannot work without
+    retry_safe = True  # False when apply() cannot tell whether an earlier, interrupted try already did the work
 
     @abstractmethod
     def due(self, lead: dict, rules: dict, now: datetime) -> str | None:

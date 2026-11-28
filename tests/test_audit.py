@@ -107,6 +107,15 @@ def test_days_must_be_between_7_and_365(world):
     assert run(world, days=365, save=False)["totals"]["people"] == 2
 
 
+def test_the_audit_settings_in_the_rules_file_are_checked_with_line_and_field():
+    from dexraflow.rules_check import problems
+    assert problems("audit:\n  internal_domains: [example.org]\n  exclude_emails: []\n  late_owner_hours: 12\n") == []
+    found = problems("timezone: UTC\naudit:\n  late_owner_hours: soon\n  internal_domain: [example.org]\n  exclude_emails: 5\n")
+    assert [(p.line, p.field) for p in found] == [(3, "audit.late_owner_hours"), (4, "audit.internal_domain"), (5, "audit.exclude_emails")]
+    assert "Did you mean `internal_domains`?" in found[1].message
+    assert problems("audit: yes\n")[0].field == "audit"
+
+
 # ---------------------------------------------------------------- empty and clean
 def test_an_empty_portal_says_so_plainly_with_the_coverage_statement(world):
     r = run(world)

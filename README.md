@@ -54,13 +54,22 @@ You will see five demo requests, four of them stuck in different places, and wha
 
 3. Copy `rules.yaml` from this repository and put your demo form's id under `hubspot_form_ids`.
 
-4. Run it. Nothing is changed: every rule starts off.
+4. Check the setup. This is read-only: it creates, changes and sends nothing.
+
+   ```bash
+   dexraflow doctor
+   ```
+
+   Each line says pass, warn or fail, with the cause and the fix. It checks your settings,
+   the key, each scope your rules need, Slack, storage and the clock.
+
+5. Run it. Nothing is changed: every rule starts off.
 
    ```bash
    dexraflow run
    ```
 
-5. When the report looks right, add your portal id to `ALLOWED_WRITE_PORTALS`, list your reps
+6. When the report looks right, add your portal id to `ALLOWED_WRITE_PORTALS`, list your reps
    under `rotation_owner_ids`, and turn rules on in `rules.yaml` (`suggest` or `auto`).
    Then run `dexraflow run` every hour, for example from cron.
 
@@ -89,7 +98,12 @@ dexraflow audit            # look back 90 days: what was lost before Dexraflow (
 dexraflow suggest          # rule changes proposed from your history (no AI)
 dexraflow ask "remind reps after 30 minutes, not 60"
 dexraflow connector list   # connectors and their status
+dexraflow doctor           # check the setup; read-only
+dexraflow report-bug       # a summary that is safe to paste into an issue
 ```
+
+Something went wrong? Every error has a code, a likely cause and a next step. Look the code
+up in [TROUBLESHOOTING.md](TROUBLESHOOTING.md), or add `--debug` to the command.
 
 `suggest` and `ask` both show the exact change to `rules.yaml` first, record it, and can undo
 it (`dexraflow suggest undo`, `dexraflow ask undo`). `ask` needs `pip install "dexraflow[ai]"`
@@ -157,6 +171,14 @@ curl -X POST http://localhost:8010/hooks/lead \
   not listed in `ALLOWED_WRITE_PORTALS`.
 - **Every action is logged and done once.** Dexraflow never acts twice on the same lead for
   the same check. Owner changes can be undone.
+- **A failure never leaves your CRM half-changed.** Every outside call has a timeout and is
+  retried on a rate limit or a temporary failure. What still fails is skipped, recorded and
+  reported at the end of the run, and the rest continues. An action is recorded as in
+  progress before the CRM is touched, so an interrupted run is never repeated blindly.
+  If storage is unavailable, a run stops before any write. If Slack is down, CRM actions
+  still run and the messages are sent on the next run. Two runs never work at the same time.
+- **Secrets are never printed.** Keys and webhook addresses are masked in errors, in
+  `--debug` output and in the local log file.
 - **What the AI model sees.** `dexraflow ask` sends the model your request, the rule values
   that can be changed, the rules schema, the display names of your sales reps, and scorecard
   totals. It never sends lead or contact data: no emails, names, phone numbers, company
@@ -165,8 +187,9 @@ curl -X POST http://localhost:8010/hooks/lead \
 - **What the AI model can do.** It can propose a change to a field in the rules schema, and
   nothing else. Its answer is validated, shown to you as a before and after, and applied only
   when you answer yes. It is never run as code or as a command.
-- **No telemetry.** Dexraflow sends nothing anywhere except the calls you configure: your
-  CRM, your Slack webhook, and the AI provider when you use `ask`.
+- **No telemetry and no crash reporting.** Dexraflow sends nothing anywhere except the
+  calls you configure: your CRM, your Slack webhook, and the AI provider when you use `ask`.
+  The log file stays on your machine.
 
 ## What it does not do yet
 

@@ -50,6 +50,15 @@ class World:
         return self.crm.add_contact(email, ago(minutes_ago) + timedelta(seconds=5), owner_id=owner) if contact else None
 
 
+@pytest.fixture(autouse=True)
+def clean_settings(monkeypatch):
+    """No test sees the developer's own keys, and none writes a log file into the repository."""
+    for name in ("HUBSPOT_ACCESS_TOKEN", "HUBSPOT_PORTAL_ID", "ALLOWED_WRITE_PORTALS", "SLACK_WEBHOOK_URL", "ANTHROPIC_API_KEY",
+                 "LEAD_WEBHOOK_SECRET", "DEXRAFLOW_CRM", "DEXRAFLOW_NOTIFIER", "DEXRAFLOW_RULES", "DEXRAFLOW_DB", "DEXRAFLOW_DEBUG", "DEXRAFLOW_AI_TIMEOUT"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("DEXRAFLOW_LOG", "off")
+
+
 @pytest.fixture
 def world(tmp_path):
     return World(tmp_path)

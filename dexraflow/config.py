@@ -33,7 +33,9 @@ RULES_DEFAULTS: dict[str, Any] = {
 
 
 class ConfigError(RuntimeError):
-    pass
+    """A setting or the rules file is wrong. `problems` lists every mistake in the rules file."""
+    code = "DX101"
+    problems: list = []
 
 
 def rules_path() -> Path:
@@ -44,22 +46,45 @@ def db_path() -> Path:
     return Path(os.environ.get("DEXRAFLOW_DB", "dexraflow.db"))
 
 
+def check_rules(path: Path | None = None) -> list:
+    """Every mistake in the rules file, with its line and field. A missing file has none."""
+    from . import checks, rules_check, sources
+    p = path or rules_path()
+    if not p.exists():
+        return []
+    try:
+        text = p.read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeDecodeError) as e:
+        return [rules_check.Problem(None, "", f"the file cannot be read ({type(e).__name__}). Save it as UTF-8 text")]
+    return rules_check.problems(text, [c.action for c in checks.all_checks()], list(sources.available()))
+
+
+def settings_in_file(path: Path | None = None) -> set[str]:
+    """The names of the settings the rules file sets itself (the rest come from the defaults)."""
+    p = path or rules_path()
+    try:
+        raw = yaml.safe_load(p.read_text(encoding="utf-8-sig")) if p.exists() else None
+    except (OSError, UnicodeDecodeError, yaml.YAMLError):
+        return set()
+    return {str(k) for k in raw} if isinstance(raw, dict) else set()
+
+
 def load_rules(path: Path | None = None) -> dict[str, Any]:
-    """rules.yaml merged over the defaults. A missing file means the defaults: every write off."""
+    """rules.yaml merged over the defaults. A missing file means the defaults: every write off.
+    A file with a mistake is refused, naming the line and the field."""
     from . import checks
     p = path or rules_path()
-    raw: dict[str, Any] = {}
-    if p.exists():
-        raw = yaml.safe_load(p.read_text()) or {}
-        if not isinstance(raw, dict):
-            raise ConfigError(f"{p}: the rules file must be a mapping of settings")
+    found = check_rules(p)
+    if found:
+        more = f" (and {len(found) - 1} more: run `dexraflow doctor` to see them all)" if len(found) > 1 else ""
+        err = ConfigError(found[0].text(str(p)) + more)
+        err.problems = found
+        raise err
+    raw: dict[str, Any] = (yaml.safe_load(p.read_text(encoding="utf-8-sig")) or {}) if p.exists() else {}
     rules = {**RULES_DEFAULTS, **raw}
     actions = {c.action: "off" for c in checks.all_checks()}
     for name, mode in (raw.get("actions") or {}).items():
-        mode = "off" if mode is False else mode      # YAML reads a bare `off` as false
-        if mode not in MODES:
-            raise ConfigError(f"{p}: actions.{name} must be one of {', '.join(MODES)}, not {mode!r}")
-        actions[name] = mode
+        actions[name] = "off" if mode is False else mode      # YAML reads a bare `off` as false
     rules["actions"] = actions
     rules["rotation_owner_ids"] = [str(x) for x in rules.get("rotation_owner_ids") or []]
     for k in ("fallback_owner_id", "weekend_owner_id", "after_hours_owner_id"):

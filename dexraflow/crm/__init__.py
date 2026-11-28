@@ -27,5 +27,7 @@ def connectors() -> dict[str, type[CRM]]:
 def get_crm(name: str) -> CRM:
     found = connectors()
     if name not in found:
-        raise CRMError(f"unknown CRM '{name}'. Available: {', '.join(sorted(found))}")
+        err = CRMError(f"unknown CRM '{name}'. Available: {', '.join(sorted(found))}")
+        err.code = "DX103"
+        raise err
     return found[name].from_env()

@@ -4,6 +4,9 @@
 !.env.example
 *.db
 *.db-journal
+*.db.lock
+*.log
+*.log.[0-9]
 *.history.jsonl
 rules.yaml.tmp
 *.audit
