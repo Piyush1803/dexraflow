@@ -1,7 +1,10 @@
 """How Dexraflow talks in a terminal: colour, a few symbols, plain text, and masking.
 
-Colour is used sparingly and only where it means something: red for a problem, green for
-fine, yellow for something that needs attention. It is switched off, and the output is
+Colour is used sparingly and only where it means something, always with a word and an icon
+beside it: danger for a problem, success for fine, warning for something that needs
+attention. The colours are the brand tokens (see theme.py): the dark theme's by default, the
+light theme's with DEXRAFLOW_THEME=light; a terminal with only 16 colours gets the nearest
+standard ones. It is switched off, and the output is
 plain text, when:
   * the output is not a terminal (a pipe, a file, a schedule, a test),
   * NO_COLOR is set (https://no-color.org), or
@@ -20,8 +23,11 @@ import re
 import sys
 from typing import Any, Iterable, TextIO
 
+from . import theme
+
 GOOD, WARN, BAD, INFO = "good", "warn", "bad", "info"
-_COLOURS = {GOOD: "32", WARN: "33", BAD: "31", INFO: "36"}
+_COLOURS = {GOOD: "32", WARN: "33", BAD: "31", INFO: "36"}                 # for a terminal with only 16 colours
+_TOKENS = {GOOD: "success", WARN: "warning", BAD: "danger", INFO: "brand"}
 _SYMBOLS = {GOOD: "✔", WARN: "▲", BAD: "✘", INFO: "›"}
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 EMAIL = re.compile(r"([A-Za-z0-9._%+-]+)@([A-Za-z0-9.-]+\.[A-Za-z]{2,24})")
@@ -105,7 +111,14 @@ class MaskingStream:
 def paint(text: str, tone: str | None = None, bold: bool = False) -> str:
     if not colour_on() or (tone is None and not bold):
         return text
-    codes = ([_COLOURS[tone]] if tone in _COLOURS else []) + (["1"] if bold else [])
+    mode = theme.depth()
+    if tone not in _COLOURS:
+        codes = []
+    elif mode == "16":
+        codes = [_COLOURS[tone]]
+    else:
+        codes = [theme.sgr(theme.palette()[_TOKENS[tone]], mode)]
+    codes += ["1"] if bold else []
     return f"\x1b[{';'.join(codes)}m{text}\x1b[0m"
 
 
@@ -131,6 +144,11 @@ def verdict(text: str, tone: str) -> str:
 
 def heading(text: str) -> str:
     return paint(text, bold=True)
+
+
+def icon(tone: str) -> str:
+    """The symbol that goes beside a coloured word, so colour is never the only sign."""
+    return _SYMBOLS.get(tone, "")
 
 
 def status(word: str, tone: str) -> str:

@@ -1,12 +1,10 @@
-┌─                                                                           ─┐
-  ████  █████ █   █ ████   ███  █████ █      ███  █   █        ▄ ▄▄            
-  █   █ █      █ █  █   █ █   █ █     █     █   █ █   █       ██ ▀▀██          
-  █   █ ████    █   ████  █████ ████  █     █   █ █ █ █       ██    ██         
-  █   █ █      █ █  █  █  █   █ █     █     █   █ ██ ██       ██ ▄▄██          
-  ████  █████ █   █ █   █ █   █ █     █████  ███  █   █        ▀ ▀▀            
-└─                                                                           ─┘
-  Command-line interface                                               v#####
-  Catches and fixes silent leaks in your GTM stack.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+   ▄▄ ▄▄
+   ██ ▀▀██    Dexraflow  v#####
+   █████ ██   Catch and fix the demo requests nobody answered.
+   ██ ▄▄██
+   ▀▀ ▀▀
 
   HubSpot connected | writes off | Slack not set
   Type a number or a command name, or ? for help.

@@ -353,7 +353,8 @@ From `.env.example`. Secrets live only in `.env`, never in rules.yaml.
 | `GENERIC_WEBHOOK_URL`, `GENERIC_WEBHOOK_API_TOKEN` | The `generic_webhook` source (experimental). | Yes |
 
 Also read when set: `DEXRAFLOW_CRM` and `DEXRAFLOW_NOTIFIER` (pick a connector by name),
-`DEXRAFLOW_DEBUG` (the same as `--debug`) and `NO_COLOR` (no colour).
+`DEXRAFLOW_DEBUG` (the same as `--debug`), `DEXRAFLOW_THEME=light` (the terminal colours for a light
+background; dark is the default) and `NO_COLOR` (no colour).
 
 </details>
 

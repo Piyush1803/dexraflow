@@ -71,8 +71,10 @@ def local_status() -> list[tuple[str, str]]:
 
 
 def status_line(parts: list[tuple[str, str]]) -> str:
-    sep = " · " if ui.colour_on() else " | "
-    return sep.join(ui.paint(text, tone) for text, tone in parts)
+    """The parts joined; in colour each has its icon beside the word, so colour is never alone."""
+    if not ui.colour_on():
+        return " | ".join(text for text, _ in parts)
+    return " · ".join(ui.paint(f"{ui.icon(tone)} {text}", tone) for text, tone in parts)
 
 
 # ---------------------------------------------------------------- screens

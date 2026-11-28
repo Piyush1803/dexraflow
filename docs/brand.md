@@ -41,6 +41,38 @@ Use the logo files exactly as they are. Never redraw, recolour or retype them.
 - Diagrams name tools with plain category labels, never vendor logos unless the page is about
   that integration.
 
+## In the terminal
+
+The terminal uses the same tokens (`dexraflow/theme.py`): the dark theme by default, since most
+terminals are dark, and the light theme with `DEXRAFLOW_THEME=light`.
+
+- The banner is the plane: one straight teal bar across the terminal, then the logo mark drawn
+  small from the logo file itself, beside the name "Dexraflow", the version and the tagline.
+  Under 80 columns it is one line. It is left out with `NO_COLOR`, `--plain`, `--no-banner`, or
+  when the output is not a terminal.
+- One amber signal per screen: the node of the logo mark, or the dot before the name on the
+  one-line banner. Amber is never used for words.
+- Success, warning and danger are always a word with an icon beside it (✔, ▲, ✘), never colour
+  alone. A terminal with only 16 colours gets the nearest standard colours.
+
+Contrast of every text colour on its theme's surface (`#0c1315` dark, `#f5f7f6` light). A test
+fails if any drops under 4.5:1.
+
+| Theme | Token | Colour | Contrast |
+|---|---|---|---|
+| dark | `ink` | `#e6eeec` | 15.90:1 |
+| dark | `ink-muted` | `#95a7a3` | 7.44:1 |
+| dark | `brand` | `#3bbfaf` | 8.27:1 |
+| dark | `success` | `#4cc48a` | 8.55:1 |
+| dark | `warning` | `#f0a04b` | 8.78:1 |
+| dark | `danger` | `#f2766d` | 6.78:1 |
+| light | `ink` | `#0f1a1f` | 16.43:1 |
+| light | `ink-muted` | `#4f5e5b` | 6.33:1 |
+| light | `brand` | `#0b6e69` | 5.66:1 |
+| light | `success` | `#1e7a4a` | 4.96:1 |
+| light | `warning` | `#9a5b00` | 5.04:1 |
+| light | `danger` | `#b8322b` | 5.53:1 |
+
 ## Voice
 
 Calm and specific, like a RevOps lead who has fixed your stack before. Say what happened,
