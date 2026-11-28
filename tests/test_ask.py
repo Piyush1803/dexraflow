@@ -105,8 +105,8 @@ def test_request_containing_an_email_is_refused_before_any_call(path):
 
 
 LEADS = [("maria.gonzalez@brightwater-health.example", "Maria", "Gonzalez", "Brightwater Health", "+1 415 555 0142", "We need SOC 2 before Q1"),
-         ("tomasz.kowalczyk@riverbend-foods.example", "Tomasz", "Kowalczyk", "Riverbend Foods", "+48 22 555 0199", "Evaluating three vendors"),
-         ("aiko.tanaka@nordlys-energy.example", "Aiko", "Tanaka", "Nordlys Energy", "+81 3 5555 0173", "Budget approved, 40 seats")]
+         ("tomasz.kowalczyk@riverbend-foods.example", "Tomasz", "Kowalczyk", "Riverbend Foods", "+1 202 555 0147", "Evaluating three vendors"),
+         ("aiko.tanaka@nordlys-energy.example", "Aiko", "Tanaka", "Nordlys Energy", "+44 20 7946 0173", "Budget approved, 40 seats")]
 
 
 def test_no_lead_or_contact_data_reaches_the_model(world, path, monkeypatch):

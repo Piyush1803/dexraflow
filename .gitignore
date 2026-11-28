@@ -33,3 +33,16 @@ venv/
 # demo recordings
 *.cast
 demo.gif
+
+# more files that can hold secrets or contact data (from the pre-release scan)
+*.sqlite
+*.sqlite3
+*.bak*
+*.tmp
+*.pem
+*.key
+reports/
+logs/
+# audit reports written with --html hold contact data, whatever their name; the page sources in docs stay tracked
+*.html
+!docs/**/*.html
