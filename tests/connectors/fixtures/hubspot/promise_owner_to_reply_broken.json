@@ -1,0 +1,46 @@
+{
+  "description": "Five owned contacts; one never got a logged reply.",
+  "promise": "owner_to_reply",
+  "now": "2026-11-24T14:00:00+00:00",
+  "in": [
+    [
+      "ada.example@example.com",
+      "2026-11-24T09:00:00+00:00"
+    ],
+    [
+      "blake.sample@example.com",
+      "2026-11-24T10:00:00+00:00"
+    ],
+    [
+      "casey.placeholder@example.com",
+      "2026-11-24T11:00:00+00:00"
+    ],
+    [
+      "devon.demo@example.com",
+      "2026-11-24T12:00:00+00:00"
+    ],
+    [
+      "emery.test@example.com",
+      "2026-11-24T13:00:00+00:00"
+    ]
+  ],
+  "out": [
+    [
+      "blake.sample@example.com",
+      "2026-11-24T10:40:00+00:00"
+    ],
+    [
+      "casey.placeholder@example.com",
+      "2026-11-24T11:40:00+00:00"
+    ],
+    [
+      "devon.demo@example.com",
+      "2026-11-24T12:40:00+00:00"
+    ],
+    [
+      "emery.test@example.com",
+      "2026-11-24T13:40:00+00:00"
+    ]
+  ],
+  "expect": "broken"
+}

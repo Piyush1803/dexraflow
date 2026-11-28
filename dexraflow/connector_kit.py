@@ -83,6 +83,7 @@ import requests
 
 from ..capabilities import READ_CONTACTS, READ_OWNERS  # add READ_REPLIES, ASSIGN_OWNER, CREATE_CONTACT, CREATE_TASK as you implement them
 from ..config import allowed_write_accounts
+from ..promises import TYPES, Promise, Side  # noqa: F401  (for the promise below)
 from .base import CRM, CRMError, WriteRefused
 
 API = "https://api.example.com"   # TODO: the vendor's API base address, from their documentation
@@ -93,6 +94,16 @@ class {cls}CRM(CRM):
     status = "experimental"
     capabilities = frozenset({{READ_CONTACTS, READ_OWNERS}})   # declare a capability only once its method works
     env_vars = ("{upper}_API_TOKEN", "{upper}_ACCOUNT_ID", "ALLOWED_WRITE_PORTALS")
+
+    # ---- What this tool promises, so Dexraflow can check it for silent breaks ----------
+    # Write the promise in plain words in docs/connectors/{name}.md first, from the vendor's
+    # current documentation (see docs/promises.md). Reuse a type where one fits:
+    #     promises = (TYPES["form_to_contact"],)
+    # Declare a new one only if none fits and a person agreed:
+    #     promises = (Promise("name", goes_in=Side(...), comes_out=Side(...), window_minutes=60),)
+    # `dexraflow connector check {name}` fails until it is declared and its fixtures show a
+    # case where it is kept and a case where it is broken.
+    promises = ()
 
     def __init__(self, token: str, account_id: str, allowed_writes: set[str] | None = None, session: Any = None):
         self.account_id = str(account_id)
@@ -173,6 +184,7 @@ from typing import Any
 
 import requests
 
+from ..promises import TYPES, Promise, Side  # noqa: F401  (for the promise below)
 from .base import LeadSource, SourceError
 
 API = "https://api.example.com"   # TODO: the vendor's API base address, from their documentation
@@ -182,6 +194,16 @@ class {cls}(LeadSource):
     name = "{name}"
     status = "experimental"
     env_vars = ("{upper}_API_TOKEN",)
+
+    # ---- What this tool promises, so Dexraflow can check it for silent breaks ----------
+    # Write the promise in plain words in docs/connectors/{name}.md first, from the vendor's
+    # current documentation (see docs/promises.md). Reuse a type where one fits:
+    #     promises = (TYPES["form_to_contact"],)
+    # Declare a new one only if none fits and a person agreed:
+    #     promises = (Promise("name", goes_in=Side(...), comes_out=Side(...), window_minutes=60),)
+    # `dexraflow connector check {name}` fails until it is declared and its fixtures show a
+    # case where it is kept and a case where it is broken.
+    promises = ()
 
     def __init__(self, token: str | None = None, session: Any = None):
         self._token = token if token is not None else os.environ.get("{upper}_API_TOKEN", "")
@@ -239,6 +261,7 @@ class {cls}Notifier(Notifier):
     status = "experimental"
     capabilities = frozenset({{SEND_MESSAGE}})
     env_vars = ("{upper}_WEBHOOK_URL",)
+    # A notifier declares no promise: the message it sends is the end of the line.
 
     def __init__(self, url: str | None = None, post: Any = requests.post):
         self.url = url if url is not None else os.environ.get("{upper}_WEBHOOK_URL", "")
@@ -270,6 +293,25 @@ class Test{cls}({contract}):
 {make}
 '''
     env_names = {"crm": [f"{upper}_API_TOKEN", f"{upper}_ACCOUNT_ID"], "source": [f"{upper}_API_TOKEN"], "notifier": [f"{upper}_WEBHOOK_URL"]}[kind]
+    promise_doc = "" if kind == "notifier" else """## What it promises
+
+Write this before any code, in plain words, from the vendor's current documentation (see
+docs/promises.md). Reuse a promise type where one fits. If the tool fits none, stop and ask.
+
+| Part | Value |
+|---|---|
+| Promise type | TODO: for example form_to_contact, or "new" (agreed with a person first) |
+| What goes in | TODO |
+| What should come out | TODO |
+| Window | TODO minutes |
+| How each side is counted | TODO |
+| Fuzzy, with a minimum rate | TODO: no, or yes and the rate |
+| What "not kept" looks like | TODO |
+| What it cannot show | TODO |
+
+Source: TODO links to the vendor's documentation, and the date you read them.
+
+"""
     doc = f'''# {cls} connector ({kind})
 
 **Status: experimental.** It passes the contract tests against fixtures. It has not been
@@ -288,7 +330,7 @@ tell the user what will be skipped; this page tells them before they install.
 |---|---|
 | TODO | Yes / No |
 
-## Permissions it needs
+{promise_doc}## Permissions it needs
 
 List the narrowest permissions the vendor offers that make this work, read-only first.
 
@@ -348,6 +390,15 @@ def cmd_new(name: str, kind: str, root: Path | None = None, out: Out = print) ->
             "_todo": "Fill 'exchanges' from the vendor's API reference, with made-up data and example.com addresses only. "
                      "Then make 'expect' match. See dexraflow/testing/fake_http.py for the format.",
             "exchanges": [], "expect": expect}, indent=2) + "\n")
+    if kind != "notifier":                               # a case where the promise is kept, and one where it is broken
+        for expect in ("kept", "broken"):
+            _write(fixtures / f"promise_{expect}.json", json.dumps({
+                "description": f"TODO: a day on which the promise is {expect}",
+                "promise": "TODO: the promise's name",
+                "_todo": "Made-up ids and times only: each event is [\"id\", \"time\"]. `in` is what went in, `out` what "
+                         "came out, `now` when the check runs. Optional, for the volume check: `counts` "
+                         "({\"YYYY-MM-DD\": n}) and `day`. See docs/promises.md.",
+                "now": "2026-11-24T12:00:00+00:00", "in": [], "out": [], "expect": expect}, indent=2) + "\n")
     test_path.parent.mkdir(parents=True, exist_ok=True)
     _write(test_path, t["test"])
     doc_path.parent.mkdir(parents=True, exist_ok=True)
@@ -401,9 +452,10 @@ def cmd_check(name: str, root: Path | None = None, out: Out = print) -> int:
     collector = _Collector()
     with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
         code = pytest.main([str(test_path), "-q", "-p", "no:cacheprovider", "--rootdir", str(root)], plugins=[collector])
-    for status, label, reason in collector.rows:
+    rows = collector.rows + promise_rows(name, root)
+    for status, label, reason in rows:
         out(f"{status}  {label}" + (f"\n      {reason}" if reason else ""))
-    passed, failed = sum(1 for r in collector.rows if r[0] == "PASS"), sum(1 for r in collector.rows if r[0] == "FAIL")
+    passed, failed = sum(1 for r in rows if r[0] == "PASS"), sum(1 for r in rows if r[0] == "FAIL")
     if not collector.rows:
         out(f"No tests ran for '{name}'. The test file could not be loaded: run pytest {test_path.relative_to(root)} to see why.")
         return 1
@@ -411,3 +463,74 @@ def cmd_check(name: str, root: Path | None = None, out: Out = print) -> int:
     if not failed and not code:
         out("This does not prove it works against the real service. Try it on a sandbox account before trusting it.")
     return 0 if not failed and code == 0 else 1
+
+
+# ---------------------------------------------------------------- the promise part of the check
+def _load_connector(name: str, root: Path) -> tuple[str | None, type | None, str | None]:
+    """(kind, connector class, problem) for the connector file `name` in the clone at `root`."""
+    import importlib.util
+    from .capabilities import Connector
+    for folder, kind in (("crm", "crm"), ("sources", "source"), ("notify", "notifier")):
+        path = root / "dexraflow" / folder / f"{name}.py"
+        if not path.exists():
+            continue
+        spec = importlib.util.spec_from_file_location(f"dexraflow.{folder}.{name}", path)
+        module = importlib.util.module_from_spec(spec)
+        try:
+            spec.loader.exec_module(module)
+        except Exception as e:                               # a promise that is not well formed fails here
+            return kind, None, f"{type(e).__name__}: {e}"
+        found = [c for c in vars(module).values()
+                 if isinstance(c, type) and issubclass(c, Connector) and c.__module__ == module.__name__]
+        return (kind, found[0], None) if found else (kind, None, "no connector class was found in the file")
+    return None, None, f"there is no connector file named {name}.py in dexraflow/crm, dexraflow/sources or dexraflow/notify"
+
+
+def promise_rows(name: str, root: Path) -> list[tuple[str, str, str]]:
+    """PASS, FAIL or SKIP rows for the connector's promise: declared, well formed, and shown
+    kept and broken by its fixtures. A notifier declares none."""
+    import json
+    from datetime import date
+    from . import promise_checks
+    from .util import parse_ts
+    kind, cls, problem = _load_connector(name, root)
+    declared = "Promise: it declares what the tool promises to do."
+    if kind == "notifier":
+        return [("SKIP", "Promise: a notifier declares none; the message it sends is the end of the line.", "")]
+    if problem:
+        return [("FAIL", declared, problem)]
+    if not cls.promises:
+        return [("FAIL", declared, f"No promise is declared. Write it in plain words in docs/connectors/{name}.md from the "
+                                   "vendor's documentation, then set `promises` (see docs/promises.md).")]
+    rows = [("PASS", declared + f" ({', '.join(p.name for p in cls.promises)})", "")]
+    cases: dict[tuple[str, str], list[dict]] = {}
+    for f in sorted((root / "tests" / "connectors" / "fixtures" / name).glob("promise_*.json")):
+        try:
+            case = json.loads(f.read_text(encoding="utf-8"))
+        except ValueError:
+            rows.append(("FAIL", f"Promise fixture {f.name} can be read.", "it is not valid JSON"))
+            continue
+        cases.setdefault((str(case.get("promise")), str(case.get("expect"))), []).append({**case, "_file": f.name})
+    for p in cls.promises:
+        for expect in ("kept", "broken"):
+            label = f"Promise {p.name}: a fixture where it is {expect}" + (" passes every check." if expect == "kept" else " is caught.")
+            found = cases.get((p.name, expect))
+            if not found:
+                rows.append(("FAIL", label, f"add tests/connectors/fixtures/{name}/promise_{p.name}_{expect}.json with "
+                                            f"\"promise\": \"{p.name}\" and \"expect\": \"{expect}\""))
+                continue
+            for case in found:
+                try:
+                    ins = [(str(i), parse_ts(t)) for i, t in case.get("in") or []]
+                    outs = [(str(i), parse_ts(t)) for i, t in case.get("out") or []]
+                    counts = {date.fromisoformat(d): int(n) for d, n in (case.get("counts") or {}).items()} or None
+                    day = date.fromisoformat(case["day"]) if case.get("day") else None
+                    findings = promise_checks.check(p, ins, outs, parse_ts(case["now"]), counts, day)
+                except (KeyError, TypeError, ValueError) as e:
+                    rows.append(("FAIL", label, f"{case['_file']} cannot be read: {e}"))
+                    continue
+                if expect == "kept":
+                    rows.append(("PASS", label, "") if not findings else ("FAIL", label, f"{case['_file']}: {findings[0].text}"))
+                else:
+                    rows.append(("PASS", label, "") if findings else ("FAIL", label, f"{case['_file']}: no check found the break"))
+    return rows
