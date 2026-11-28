@@ -56,7 +56,9 @@ All notable changes to this project are recorded here. The format follows
 - The look-back audit shows each HubSpot form by its name instead of its id. If a name
   cannot be read, the id is shown and the report says why. This uses the `forms` scope the
   audit already needs.
-- The README no longer says a hosted version exists. One is planned.
+- The README explains what Dexraflow is for before setup, with diagrams of how it works,
+  a table of commands, folding sections and common questions. It no longer says a hosted
+  version exists; one is planned.
 - The scorecard's "Reached the CRM" line says how many requests only reached it because
   Dexraflow created the contact.
 - The scorecard's "Caught by Dexraflow" line states the requests caught, the actions done
