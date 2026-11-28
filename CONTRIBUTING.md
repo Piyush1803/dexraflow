@@ -102,6 +102,9 @@ Rules for every connector:
 - Every outside call goes through `dexraflow/http.py`, so it has a timeout and retries.
 - No secrets, real email addresses or account ids in code, tests, fixtures or docs. Sample
   people have obviously made-up names and `example.com` addresses.
+- No real customer or CRM data in issues, tests or screenshots: no lead names, emails, phone
+  numbers, record ids or portal ids. Reproduce a problem with `dexraflow demo` or made-up
+  data, and paste `dexraflow report-bug` output, which holds none of these.
 
 ## Commit messages
 
@@ -151,10 +154,21 @@ scripts/check-commits.sh origin/main..HEAD
 
 ## Open a pull request
 
-Changes go through pull requests, not direct pushes to `main`.
+Changes go through pull requests, not direct pushes to `main`. Nobody pushes to `main`
+directly, and force-pushes to `main` are not allowed.
 
 1. Open an issue first for anything larger than a small fix, so we can agree on the approach.
-2. Create a branch from `main`, named as above.
+2. Create a branch from `main`, named as above. Without write access to the repository, fork
+   it on GitHub first, clone your fork, and add this repository as `upstream`:
+
+   ```bash
+   git clone https://github.com/<you>/dexraflow.git
+   cd dexraflow
+   git remote add upstream https://github.com/dexraflow/dexraflow.git
+   git fetch upstream && git switch -c fix/<short-name> upstream/main
+   ```
+
+   Push the branch to your fork, then open the pull request against `main` here.
 3. Make your change, with tests.
 4. Run `pytest`, `dexraflow demo` and `dexraflow doctor`. CI runs all three on Linux: Python
    3.12 while a pull request is a draft, and 3.10 to 3.12 once it is ready for review and on
@@ -165,3 +179,12 @@ Changes go through pull requests, not direct pushes to `main`.
 6. Push and open a pull request. Fill in the template: what changed, why, how it was tested.
 
 Every pull request needs passing tests and a changelog entry before it is merged.
+
+The maintainer reviews every pull request before it is merged (`.github/CODEOWNERS`).
+
+A pull request that touches a write path, the write guard, or anything that handles lead
+data needs extra care: the code that writes to a CRM, `ALLOWED_WRITE_PORTALS` and
+`write()` in each connector, undo, the engine, `ask.py` and what goes to a model, logs,
+masking, the audit and its reports. Say so in the description, keep every default off, and
+add tests that show the guard still refuses a write, that undo still works, and that no
+lead or contact data reaches a model, a log line or a message where it should not.
