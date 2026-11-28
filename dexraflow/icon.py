@@ -1,6 +1,6 @@
-"""Sample the Dexraflow app icon (assets/dexraflow-app-icon.svg) onto a grid of cells.
+"""Sample a Dexraflow logo file (by default assets/dexraflow-mark-reversed.svg) onto a grid of cells.
 
-The file is a copy of frontend/public/brand/dexraflow-app-icon.svg. This reads its shapes
+The files in assets/ are copies of the logo files in docs/brand/logos. This reads their shapes
 and colours from the file itself and samples them at any size, so the terminal logo is the
 real logo, scaled, and uses the file's own colours. It understands exactly what the file
 uses: rect (with rounded corners), circle, path (M, H, V, L, A and Z, with the even-odd fill
@@ -16,7 +16,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Callable
 
-ICON = Path(__file__).parent / "assets" / "dexraflow-app-icon.svg"
+ICON = Path(__file__).parent / "assets" / "dexraflow-mark-reversed.svg"
 NS = "{http://www.w3.org/2000/svg}"
 RGB = tuple[int, int, int]
 
@@ -164,7 +164,7 @@ def shapes(path: str = str(ICON)) -> tuple[tuple[float, float], tuple[tuple[Call
 
 
 def colours(path: str = str(ICON)) -> list[RGB]:
-    """The fill colours of the icon's shapes, in drawing order (tile, then the mark, then the dot)."""
+    """The fill colours of the file's shapes, in drawing order (the mark, then the dot)."""
     return [c for _, _, c in shapes(path)[1]]
 
 

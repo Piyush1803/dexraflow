@@ -1,0 +1,172 @@
+/* Dexraflow — generated from tokens.json */
+:root, [data-theme="light"] {
+  --surface: #f5f7f6; /* Page background in product and marketing. A neutral with a slight teal bias, never pure grey. */
+  --surface-raised: #ffffff; /* Cards, panels, table bodies, inputs and modals that sit on `surface`. */
+  --surface-sunken: #e9eeec; /* Code blocks, rule editors, table headers and wells set into `surface-raised`. */
+  --line: #d3dcd9; /* Hairline dividers and card edges. Decorative only; never the sole boundary of a control. */
+  --line-strong: #7c8e8a; /* Borders of inputs, checkboxes and secondary buttons. Holds 3:1 on `surface` and `surface-raised` in both themes. */
+  --ink: #0f1a1f; /* Headlines and body copy on `surface`, `surface-raised` and `surface-sunken` (15:1 and up). */
+  --ink-muted: #4f5e5b; /* Secondary text, captions, table metadata and placeholder text on `surface` and `surface-raised` (6:1 and up). */
+  --brand: #0b6e69; /* Plane Teal. The brand colour: the logo, primary buttons, links, active navigation and the control-plane bar in diagrams. Readable as text on `surface` and `surface-raised` (5.6:1 and up). */
+  --brand-hover: #095955; /* Hover and pressed state of anything filled with `brand`. */
+  --brand-soft: #dcefec; /* Selected rows, active tab grounds and brand-tinted badges; put `brand` text on it. */
+  --on-brand: #ffffff; /* Text and icons on `brand` fills such as primary buttons (6:1 light, 7.5:1 dark). */
+  --signal: #e8962e; /* Signal Amber. The node in the logo and a live data point moving through a flow. Marks only, never text on light grounds (2.4:1 on white). */
+  --on-signal: #0f1a1f; /* Text on a `signal` fill, used for a marketing highlight chip (7.4:1). */
+  --signal-ink: #8a4b00; /* Amber when it has to be text: labels for live or pending items on `surface-raised` and `signal-soft`. */
+  --signal-soft: #fcefdc; /* Ground for pending or in-flight badges; pair with `signal-ink`. */
+  --success: #1e7a4a; /* Healthy sync, rule passed. Always with a check icon or the word, never colour alone. */
+  --success-soft: #e3f2ea; /* Ground for success badges and banners; pair with `success`. */
+  --warning: #9a5b00; /* Drift, stale data, a rule that partly matched. Text-safe on `surface-raised`. */
+  --danger: #b8322b; /* Broken sync, failed write, blocked by policy. Always with an icon and words. */
+  --danger-soft: #fbe7e5; /* Ground for danger badges and alerts; pair with `danger`. */
+  --focus: #0b6e69; /* Focus ring: 2px solid with 2px offset on every interactive element. 3:1 on every surface. */
+  --shadow-overlay: 0 8px 24px rgba(15,26,31,0.12), 0 1px 2px rgba(15,26,31,0.08); /* Menus, popovers and modals only. Cards use a `line` border, not a shadow. */
+}
+[data-theme="dark"] {
+  --surface: #0c1315;
+  --surface-raised: #131d20;
+  --surface-sunken: #091012;
+  --line: #24333a;
+  --line-strong: #5e7570;
+  --ink: #e6eeec;
+  --ink-muted: #95a7a3;
+  --brand: #3bbfaf;
+  --brand-hover: #5cd1c2;
+  --brand-soft: #123432;
+  --on-brand: #04201d;
+  --signal: #f2a23a;
+  --on-signal: #0f1a1f;
+  --signal-ink: #f5b85e;
+  --signal-soft: #352812;
+  --success: #4cc48a;
+  --success-soft: #14302a;
+  --warning: #f0a04b;
+  --danger: #f2766d;
+  --danger-soft: #3a1d1b;
+  --focus: #5cd1c2;
+  --shadow-overlay: 0 8px 24px rgba(0,0,0,0.5), 0 1px 2px rgba(0,0,0,0.4);
+}
+:root {
+  --space-1: 4px; /* Icon to label gap, badge padding. */
+  --space-2: 8px; /* Gap inside controls and between tight rows. */
+  --space-3: 12px; /* Input and button horizontal padding, table cell padding. */
+  --space-4: 16px; /* Card padding on small cards, form field gaps, mobile gutter. */
+  --space-6: 24px; /* Card padding, gap between cards. The base unit of the dot grid. */
+  --space-8: 32px; /* Gap between page sections in the product. */
+  --space-12: 48px; /* Desktop page gutter on marketing pages. */
+  --space-24: 96px; /* Vertical rhythm between marketing sections. */
+  --radius-sm: 4px; /* Badges, the control-plane bar, checkboxes, code chips. */
+  --radius-md: 8px; /* Buttons, inputs, tool tiles, cards. */
+  --radius-lg: 12px; /* Modals, large panels and the app icon tile (11/48). */
+  --radius-full: 999px; /* Signal nodes and status dots only. */
+  --font-sans: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --text-display-xl: 600 64px/68px var(--font-sans); /* Homepage hero only. One per page. */
+  --text-display: 600 44px/50px var(--font-sans); /* Section heroes, deck title slides. */
+  --text-heading-lg: 600 28px/34px var(--font-sans); /* Page titles in the product; section titles on the site. */
+  --text-heading: 600 20px/28px var(--font-sans); /* Card and panel titles. */
+  --text-body-lg: 400 18px/28px var(--font-sans); /* Marketing body copy and hero subheads. */
+  --text-body: 400 15px/22px var(--font-sans); /* Default product text, docs and forms. */
+  --text-label: 500 13px/18px var(--font-sans); /* Form labels, buttons, badges, table headers. */
+  --text-code: 400 13px/20px var(--font-mono); /* Rule definitions, field names, IDs, log lines. */
+  --text-eyebrow: 500 12px/16px var(--font-mono); /* Uppercase section labels on the site and in decks. Never in running text. */
+}
+.display-xl {
+  font-family: var(--font-sans);
+  font-size: 64px;
+  line-height: 68px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+.display {
+  font-family: var(--font-sans);
+  font-size: 44px;
+  line-height: 50px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.heading-lg {
+  font-family: var(--font-sans);
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.heading {
+  font-family: var(--font-sans);
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.body-lg {
+  font-family: var(--font-sans);
+  font-size: 18px;
+  line-height: 28px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.body {
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.label {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.code {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+}
+@font-face {
+  font-family: "Instrument Sans";
+  src: url("fonts/InstrumentSans-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Instrument Sans";
+  src: url("fonts/InstrumentSans-500.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Instrument Sans";
+  src: url("fonts/InstrumentSans-600.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("fonts/JetBrainsMono-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("fonts/JetBrainsMono-500.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}

@@ -1,0 +1,80 @@
+<!doctype html>
+<!-- The "How it works" diagram, in the style of the brand's plane diagram: a teal plane bar
+     (rules.yaml) above the tiles of the loop, straight lines at right angles, one amber signal
+     on a stuck request between Detect and Act, and the read-only audit drawn apart below.
+     Rendered to docs/assets/how-it-works-light.png and -dark.png by
+     scripts/build-brand-assets.py (1080x480 CSS pixels at 2x). Open with #dark for the dark one. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>How Dexraflow works</title>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<style>
+  html, body { margin: 0; }
+  body { background: var(--surface); overflow: hidden; }
+  svg { display: block; width: 1080px; height: 480px; }
+  .plane, .flow, .head { fill: var(--brand); }
+  .tile { fill: var(--surface-raised); stroke: var(--line-strong); stroke-width: 1.5; }
+  .rule { fill: var(--line); }
+  .node { fill: var(--signal); }
+  .title { font-family: var(--font-sans); font-size: 15px; font-weight: 600; fill: var(--ink); }
+  .cat { font-family: var(--font-mono); font-size: 12px; fill: var(--ink-muted); }
+  .eyebrow { font-family: var(--font-mono); font-size: 12px; font-weight: 500; letter-spacing: 0.08em; fill: var(--ink-muted); }
+  .on-plane { font-family: var(--font-mono); font-size: 13px; fill: var(--on-brand); }
+</style>
+</head>
+<body>
+<svg viewBox="0 0 1080 480" role="img" aria-labelledby="t">
+  <title id="t">How Dexraflow works</title>
+
+  <!-- the loop -->
+  <text class="eyebrow" x="28" y="30">THE LOOP</text>
+  <rect class="plane" x="28" y="44" width="1024" height="24" rx="4"/>
+  <text class="on-plane" x="40" y="61">rules.yaml</text>
+
+  <!-- the rules drive Detect and Act: lines down from the plane -->
+  <rect class="flow" x="275" y="68" width="2" height="100"/><path class="head" d="M270 168h12l-6 8z"/>
+  <rect class="flow" x="451" y="68" width="2" height="100"/><path class="head" d="M446 168h12l-6 8z"/>
+  <!-- Suggest and Ask change the rules: lines up into the plane -->
+  <rect class="flow" x="803" y="76" width="2" height="100"/><path class="head" d="M798 76h12l-6 -8z"/>
+  <rect class="flow" x="979" y="76" width="2" height="100"/><path class="head" d="M974 76h12l-6 -8z"/>
+
+  <!-- tiles: x = 28 + 176 * i, 144 wide -->
+  <rect class="tile" x="28" y="176" width="144" height="88" rx="8"/>
+  <text class="title" x="42" y="212">Form or webhook</text><text class="cat" x="42" y="236">lead source</text>
+  <rect class="tile" x="204" y="176" width="144" height="88" rx="8"/>
+  <text class="title" x="218" y="212">Detect</text><text class="cat" x="218" y="236">four checks</text>
+  <rect class="tile" x="380" y="176" width="144" height="88" rx="8"/>
+  <text class="title" x="394" y="212">Act</text><text class="cat" x="394" y="236">three modes</text>
+  <rect class="tile" x="556" y="176" width="144" height="88" rx="8"/>
+  <text class="title" x="570" y="212">Measure</text><text class="cat" x="570" y="236">scorecard</text>
+  <rect class="tile" x="732" y="176" width="144" height="88" rx="8"/>
+  <text class="title" x="746" y="212">Suggest</text><text class="cat" x="746" y="236">history, no AI</text>
+  <rect class="tile" x="908" y="176" width="144" height="88" rx="8"/>
+  <text class="title" x="922" y="212">Ask</text><text class="cat" x="922" y="236">plain words, AI</text>
+
+  <!-- the flow from left to right, in the 32px gaps -->
+  <rect class="flow" x="172" y="219" width="24" height="2"/><path class="head" d="M196 214v12l8 -6z"/>
+  <rect class="flow" x="348" y="219" width="24" height="2"/><path class="head" d="M372 214v12l8 -6z"/>
+  <rect class="flow" x="524" y="219" width="24" height="2"/><path class="head" d="M548 214v12l8 -6z"/>
+  <rect class="flow" x="700" y="219" width="24" height="2"/><path class="head" d="M724 214v12l8 -6z"/>
+
+  <!-- the one signal: a stuck request on its way from Detect to Act -->
+  <circle class="node" cx="360" cy="220" r="7"/>
+
+  <!-- the audit, apart and read-only -->
+  <rect class="rule" x="28" y="304" width="1024" height="1"/>
+  <text class="eyebrow" x="28" y="342">THE AUDIT, READ-ONLY</text>
+  <rect class="tile" x="28" y="360" width="144" height="88" rx="8"/>
+  <text class="title" x="42" y="396">Past requests</text><text class="cat" x="42" y="420">CRM history</text>
+  <rect class="tile" x="204" y="360" width="144" height="88" rx="8"/>
+  <text class="title" x="218" y="396">Audit</text><text class="cat" x="218" y="420">90 days back</text>
+  <rect class="flow" x="172" y="403" width="24" height="2"/><path class="head" d="M196 398v12l8 -6z"/>
+  <text class="cat" x="372" y="400">Reads only. Changes nothing in your tools.</text>
+  <text class="cat" x="372" y="420">Keeps a history file on your machine.</text>
+</svg>
+<script>
+  if (location.hash === "#dark") document.documentElement.setAttribute("data-theme", "dark");
+</script>
+</body>
+</html>

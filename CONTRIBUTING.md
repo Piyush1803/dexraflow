@@ -142,6 +142,13 @@ scripts/check-commits.sh origin/main..HEAD
 - `CHANGELOG.md` follows [Keep a Changelog](https://keepachangelog.com/). Add your entry
   under "Unreleased", in the Added, Changed, Fixed or Removed section.
 
+## Brand files and images
+
+- The brand files (tokens, logos, patterns and fonts) live in `docs/brand/`; the rules are in [docs/brand.md](docs/brand.md).
+- The README images are built from HTML in `docs/assets/src/`, using only those files; never edit the PNGs by hand.
+- Rebuild them with `pip install playwright`, `python -m playwright install chromium`, then `python scripts/build-brand-assets.py`.
+- The social preview is `docs/assets/social-preview.png`; upload it in the repository's Settings, General, Social preview.
+
 ## Open a pull request
 
 Changes go through pull requests, not direct pushes to `main`.

@@ -7,7 +7,10 @@ from dexraflow import ui
 
 
 @pytest.fixture(autouse=True)
-def plain_output():
+def plain_output(monkeypatch):
+    for name in ("COLORTERM", "WT_SESSION", "TERM_PROGRAM", "DEXRAFLOW_THEME"):     # a 16-colour terminal unless a test says otherwise,
+        monkeypatch.delenv(name, raising=False)                                    # whatever terminal runs the tests
+    monkeypatch.setenv("TERM", "xterm")
     ui.restore()
     yield
     ui.restore()
@@ -30,13 +33,16 @@ def test_colour_only_in_a_terminal_and_never_with_no_color_or_plain(monkeypatch)
     assert not ui.colour_on()
 
 
-def test_the_coloured_result_uses_red_green_and_yellow_and_highlights_the_follow_up():
+def test_the_coloured_result_uses_red_green_and_yellow_and_highlights_the_follow_up(monkeypatch):
     ui.configure(stream=TTY())
     lines = ui.result("Problem.", ui.BAD, ["  a"], follow=("Worth following up", ["  b"]), next_command="dexraflow x")
     assert "\x1b[31" in lines[0] and "✘" in lines[0]
     block = [l for l in lines if "┃" in l]
     assert len(block) == 2 and "\x1b[33" in block[0] and "Worth following up" in block[0]
     assert ui.strip(lines[-1]) == "Next: dexraflow x"
+    monkeypatch.setenv("COLORTERM", "truecolor")                         # a full-colour terminal: the brand's danger and warning
+    lines = ui.result("Problem.", ui.BAD, ["  a"], follow=("Worth following up", ["  b"]))
+    assert "38;2;242;118;109" in lines[0] and "38;2;240;160;75" in [l for l in lines if "┃" in l][0]
     ui.restore()
     plain = ui.result("Problem.", ui.BAD, ["  a"], follow=("Worth following up", ["  b"]), next_command="dexraflow x")
     assert plain[0] == "Problem." and "\x1b" not in "".join(plain) and plain[-1] == "Next: dexraflow x"

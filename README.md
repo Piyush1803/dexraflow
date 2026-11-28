@@ -1,13 +1,27 @@
-<!-- TODO(team): add docs/assets/banner.png (the Dexraflow wordmark). The page reads well without it: the alt text stands in. -->
-<p align="center"><img src="docs/assets/banner.png" alt="Dexraflow"></p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.png">
+  <img src="docs/assets/banner-light.png" width="800" alt="Dexraflow. Catch and fix the demo requests nobody answered.">
+</picture>
 
-<p align="center"><b>Catch and fix the demo requests nobody answered. Then improve your setup by asking in plain words.</b></p>
+**Catch and fix the demo requests nobody answered. Then improve your setup by asking in plain words.**
 
-<p align="center">
-  <a href=".github/workflows/ci.yml"><img src="https://github.com/dexraflow/dexraflow/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-blue" alt="MIT licence"></a>
-  <img src="https://img.shields.io/badge/python-3.10%20to%203.12-blue" alt="Python 3.10 to 3.12">
-</p>
+<a href=".github/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/dexraflow/dexraflow/ci.yml?branch=main&style=flat-square&label=CI&labelColor=0f1a1f&color=0b6e69" alt="CI"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-0b6e69?style=flat-square&labelColor=0f1a1f" alt="MIT licence"></a>
+<img src="https://img.shields.io/badge/python-3.10%20to%203.12-0b6e69?style=flat-square&labelColor=0f1a1f" alt="Python 3.10 to 3.12">
+
+**A lead comes in.** Someone fills in your demo form, or another tool sends the request by webhook.
+
+**It breaks silently.** It never becomes a contact, never gets an owner, or never gets a reply.
+
+**Dexraflow catches it.** It follows every request against your rules, reports the stuck ones, and fixes them once you switch a rule on.
+
+Nothing errored. Nobody noticed.
+
+**What it is:** a command-line tool that follows each demo request from the form to the first
+logged reply, and fixes or reports the ones that got stuck.<br>
+**Who it is for:** teams that take demo requests through HubSpot forms, or through any tool that
+can send a webhook, and reply from HubSpot.<br>
+**Status:** developer preview, version 0.3.0. It runs on your own machine.
 
 <!-- TODO(team): record docs/assets/demo.gif from `dexraflow demo --short --mask` (scripts/record-demo.sh), then uncomment:
 <p align="center"><img src="docs/assets/demo.gif" alt="The short demo"></p>
@@ -16,12 +30,6 @@
 The short demo runs on made-up data: five demo requests come in and four are stuck, Dexraflow
 reports what it would do, then fixes them once the rules are on, and one change is approved
 and one undone.
-
-**What it is:** a command-line tool that follows each demo request from the form to the first
-logged reply, and fixes or reports the ones that got stuck.<br>
-**Who it is for:** teams that take demo requests through HubSpot forms, or through any tool that
-can send a webhook, and reply from HubSpot.<br>
-**Status:** developer preview, version 0.3.0. It runs on your own machine.
 
 ## Contents
 
@@ -54,18 +62,18 @@ got no reply ([source](https://www.clay.com/blog/claygent-experiment-speed-to-le
 
 ## How it works
 
-```mermaid
-flowchart LR
-    IN["Form fills and webhook leads"] --> D["Detect<br>four checks"]
-    D --> A["Act<br>off, suggest or auto"]
-    A --> M["Measure<br>scorecard"]
-    M --> S["Suggest<br>rule changes from history, no AI"]
-    S --> R["rules.yaml"]
-    Q["Ask<br>rule changes in plain words"] --> R
-    R --> D
-    H[("Past demo requests in HubSpot")] -.-> U["Audit<br>read-only look-back"]
-    U -.->|"history, marked as backfilled"| M
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/how-it-works-dark.png">
+  <img src="docs/assets/how-it-works-light.png" width="1080" alt="How Dexraflow works. A teal bar labelled rules.yaml runs across the top. Below it, six tiles in a row: Form or webhook, Detect, Act, Measure, Suggest and Ask. Arrows run from each of the first five tiles to the next, and an amber dot marks a stuck request between Detect and Act. Lines run down from rules.yaml into Detect and Act, and up from Suggest and Ask into rules.yaml. Below a divider, drawn apart: Past requests feed the Audit, which reads only and changes nothing in your tools.">
+</picture>
+
+In words:
+
+- A demo request comes in from a form or a webhook.
+- **Detect** runs four checks on it; **Act** fixes or reports a stuck one (off, suggest or auto).
+- **Measure** keeps the scorecard; **Suggest** proposes rule changes from that history, without AI.
+- **Ask** changes the rules in plain words. Both change `rules.yaml`, which Detect and Act follow.
+- Apart from the loop, the **Audit** reads past requests once and changes nothing in your tools.
 
 A run (`dexraflow run`, every hour from cron or a scheduler you choose) detects stuck demo
 requests and acts on them as the rules say. The scorecard measures what happened, suggest
@@ -345,7 +353,8 @@ From `.env.example`. Secrets live only in `.env`, never in rules.yaml.
 | `GENERIC_WEBHOOK_URL`, `GENERIC_WEBHOOK_API_TOKEN` | The `generic_webhook` source (experimental). | Yes |
 
 Also read when set: `DEXRAFLOW_CRM` and `DEXRAFLOW_NOTIFIER` (pick a connector by name),
-`DEXRAFLOW_DEBUG` (the same as `--debug`) and `NO_COLOR` (no colour).
+`DEXRAFLOW_DEBUG` (the same as `--debug`), `DEXRAFLOW_THEME=light` (the terminal colours for a light
+background; dark is the default) and `NO_COLOR` (no colour).
 
 </details>
 
@@ -511,3 +520,9 @@ Form fills HubSpot filed as spam, replies made outside the CRM and never logged,
 forms or tools that are not connected. Every report says so in its coverage.
 
 </details>
+
+---
+
+<!-- TODO(team): confirm the exact wording of the sentence about the name and logo. -->
+The code is [MIT licensed](LICENSE). The Dexraflow name and logo are not covered by that licence: you may use them
+to refer to this project, but not to suggest that a fork is the official one. See [docs/brand.md](docs/brand.md).
