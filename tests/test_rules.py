@@ -1,14 +1,16 @@
 """The rules schema and safe, undoable edits of rules.yaml."""
+import subprocess
+
 import pytest
 import yaml
 
 from dexraflow import rules_schema as schema
 from dexraflow import rulesfile
 from dexraflow.config import ConfigError, load_rules
-from tests.conftest import ROOT
+from tests.conftest import DEFAULT_RULES, ROOT
 
 OWNERS = {"11", "22", "33"}
-TEXT = (ROOT / "rules.yaml").read_text().replace("rotation_owner_ids: []", 'rotation_owner_ids:\n  - "11"\n  - "22"').replace(
+TEXT = DEFAULT_RULES.read_text(encoding="utf-8").replace("rotation_owner_ids: []", 'rotation_owner_ids:\n  - "11"\n  - "22"').replace(
     "fallback_owner_id: null", 'fallback_owner_id: "33"').replace('assign_owner: "off"', "assign_owner: auto").replace(
     'remind_owner: "off"', "remind_owner: auto").replace('escalate: "off"', "escalate: suggest").replace('create_contact: "off"', "create_contact: auto")
 
@@ -24,9 +26,31 @@ def ch(p, to):
     return [{"path": p, "to": to}]
 
 
-def test_shipped_rules_and_packaged_copy_match_and_are_all_off():
-    assert (ROOT / "rules.yaml").read_text() == (ROOT / "dexraflow" / "default_rules.yaml").read_text()
-    assert set(load_rules(ROOT / "rules.yaml")["actions"].values()) == {"off"}
+def test_the_packaged_default_rules_are_the_reviewed_copy_and_all_off():
+    """A change to the packaged defaults must be deliberate: update tests/data/default_rules.yaml with it."""
+    assert DEFAULT_RULES.read_text(encoding="utf-8") == (ROOT / "tests" / "data" / "default_rules.yaml").read_text(encoding="utf-8")
+    assert set(load_rules(DEFAULT_RULES)["actions"].values()) == {"off"}
+
+
+def locally_changed(path) -> bool | None:
+    """True when git says `path` differs from the last commit; None when git cannot tell."""
+    try:
+        done = subprocess.run(["git", "diff", "--quiet", "HEAD", "--", path.name], cwd=path.parent, capture_output=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return {0: False, 1: True}.get(done.returncode)
+
+
+def test_the_repository_rules_file_matches_the_packaged_default():
+    repo = ROOT / "rules.yaml"
+    if not repo.exists():
+        pytest.skip("there is no rules.yaml in this checkout")
+    changed = locally_changed(repo)
+    if changed is None:
+        pytest.skip("git is not available, so it cannot tell whether rules.yaml was edited locally")
+    if changed:
+        pytest.skip("rules.yaml has local changes (your own rules); the comparison with the packaged default is skipped")
+    assert repo.read_text(encoding="utf-8") == DEFAULT_RULES.read_text(encoding="utf-8")
 
 
 def test_bad_rules_file_is_a_clear_error(tmp_path):

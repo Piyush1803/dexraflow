@@ -63,14 +63,27 @@ def people_line(result: dict) -> str:
 
 
 def funnel_lines(result: dict) -> list[str]:
-    """Submissions, real people, in the CRM, got an owner, got a reply: one bar each."""
+    """Real people, in the CRM, got an owner, got a reply: one bar each, all on one scale
+    (real people), with the count and the share on the same row."""
     t = result["totals"]
-    top = max(result["submissions_read"], 1)
-    rows = [("Submissions", result["submissions_read"], ""), ("Real people", t["people"], ""),
-            ("In the CRM", t["reached_crm"], _pct(t["reached_crm"], t["people"])),
-            ("Got an owner", t["got_owner"], _pct(t["got_owner"], t["people"])),
-            ("Got a reply", t["got_reply"], _pct(t["got_reply"], t["people"]))]
-    return [f"  {label:<14} {n:>5}  {ui.bar(n, top)}  {share}".rstrip() for label, n, share in rows]
+    rows = [("Real people", t["people"]), ("In the CRM", t["reached_crm"]), ("Got an owner", t["got_owner"]),
+            ("Got a reply", t["got_reply"])]
+    return [f"  {label:<13} {ui.bar(n, t['people'])}  {n:>5}  {_pct(n, t['people']):>4}" for label, n in rows]
+
+
+def waiting(record: dict, until) -> str:
+    """How long the request has waited, in words: "waiting 23 days", "waiting 5 hours"."""
+    hours = max(0, int((until - record["submitted_at"]).total_seconds() // 3600))
+    return f"waiting {ui.plural(hours // 24, 'day')}" if hours >= 24 else f"waiting {ui.plural(hours, 'hour')}"
+
+
+def action(record: dict) -> str:
+    """A short suggested next step for a request that looks lost."""
+    if record["class"] == "never_contact":
+        return "create the contact, then reply"
+    if record["class"] == "no_owner":
+        return "assign an owner"
+    return f"ask {record['owner_name']} to reply" if record.get("owner_name") else "reply"
 
 
 def _money(v: float) -> str:
@@ -85,12 +98,10 @@ def _estimate_lines(estimate: dict | None) -> list[str]:
             f"average deal value = {_money(estimate['estimate'])}"]
 
 
-def _class_table(t: dict) -> list[str]:
-    lines = [f"  {CLASS_WORDS[k]:<36} {t['classes'][k]}" for k in LEAKS]
-    lines += [f"  {'Answered in time':<36} {t['classes']['ok']}"]
-    if t["classes"]["recent"]:
-        lines += [f"  {'Too recent to judge':<36} {t['classes']['recent']}"]
-    return lines
+def _class_table(t: dict, details: bool = False) -> list[str]:
+    rows = [(CLASS_WORDS[k], t["classes"][k]) for k in LEAKS]
+    rows += [("Answered in time", t["classes"]["ok"]), ("Too recent to judge", t["classes"]["recent"])]
+    return [f"  {label:<36} {n}" for label, n in rows if n or details]
 
 
 def verdict(result: dict) -> tuple[str, str]:
@@ -118,58 +129,61 @@ def next_step(result: dict, names: bool = True, csv_written: bool = False) -> tu
     if lost and not names:
         return "dexraflow audit", "see which requests they are"
     if lost and not csv_written:
-        return ("dexraflow audit --csv followup.csv",
-                f"write the {ui.plural(lost, 'request')} worth following up to a file; it contains contact data")
+        what = "the request" if lost == 1 else f"the {lost} requests"
+        return "dexraflow audit --csv followup.csv", f"write {what} worth following up to a file; it contains contact data"
     return "dexraflow run --dry-run", "see what Dexraflow would catch from now on, without changing anything"
 
 
 def render(result: dict, estimate: dict | None = None, names: bool = True, limit: int = 15, with_next: bool = True,
-           csv_written: bool = False) -> str:
-    """The terminal result: verdict, summary with the funnel, worth following up, details,
-    coverage and the next step. With names=False (`--summary`) it holds totals only: no email
+           csv_written: bool = False, details: bool = False) -> str:
+    """The terminal result: the verdict with one dim line under it saying how submissions
+    became requests, the funnel, the requests worth following up, the details, the coverage
+    and the next step. Rows with a zero count and tables with one row are left out unless
+    `details` (--details). With names=False (`--summary`) it holds totals only: no email
     address, name or record id."""
     t = result["totals"]
     text, tone = verdict(result)
     command, why = next_step(result, names, csv_written) if with_next else (None, "")
-    title = f"Dexraflow look-back audit, last {result['days']} days"
+    note = [people_line(result)] if result["submissions_read"] else []
+    cover = [ui.dim("COVERAGE")] + [ui.dim("  " + c) for c in coverage(result)]
     if not t["people"]:
         summary = ["  That can mean nothing was submitted, or that the forms are not connected. Check `hubspot_form_ids` and "
                    "`sources` in rules.yaml."]
-        details = ["COVERAGE"] + ["  " + c for c in coverage(result)]
-        return "\n".join(ui.result(text, tone, summary, summary_title=title, details=details,
+        return "\n".join(ui.result(text, tone, summary, summary_title=None, note=note, details=cover,
                                    next_command=command, next_why=why))
-    summary = ["  " + people_line(result), ""] + funnel_lines(result)
     lost = [r for r in result["records"] if r["trace"] == "lost"]
     follow: list[str] = []
     if lost and names:
-        follow = [f"  {r['submitted_at']:%Y-%m-%d}  {r['email']:<38} {CLASS_WORDS[r['class']]:<26} {r['owner_name'] or 'no owner'}"
+        follow = [f"  {r['submitted_at']:%Y-%m-%d}  {r['email']:<36} {waiting(r, result['until']):<17} {action(r)}"
                   for r in lost[:limit]]
         if len(lost) > limit:
             follow.append(f"  and {len(lost) - limit} more: write them all with --csv followup.csv")
     elif lost:
         follow = [f"  {ui.plural(len(lost), 'request')} with no further activity. This summary leaves out names and "
                   "addresses; run `dexraflow audit` to see them."]
-    details = ["What went wrong (each request counted once)"] + _class_table(t)
+    out = ["What went wrong (each request counted once)"] + _class_table(t, details)
     if t["leaked"]:
-        details += ["", f"What happened next to {'that' if t['leaked'] == 1 else 'those'} {ui.plural(t['leaked'], 'request')}",
-                    f"  {'Later became a deal':<36} {t['trace']['deal']}",
-                    f"  {'Contacted another way or late':<36} {t['trace']['contacted']}",
-                    f"  {'No further activity: likely lost':<36} {t['trace']['lost']}"]
+        nexts = [("Later became a deal", t["trace"]["deal"]), ("Contacted another way or late", t["trace"]["contacted"]),
+                 ("No further activity: likely lost", t["trace"]["lost"])]
+        out += ["", f"What happened next to {'that' if t['leaked'] == 1 else 'those'} {ui.plural(t['leaked'], 'request')}"]
+        out += [f"  {label:<36} {n}" for label, n in nexts if n or details]
     else:
-        details += ["", "Nothing leaked in this period: every request reached the CRM, got an owner and got a reply in time."]
-    details += _estimate_lines(estimate)
+        out += ["", "Nothing leaked in this period: every request reached the CRM, got an owner and got a reply in time."]
+    out += _estimate_lines(estimate)
     by_title = "By form or source" if _of_kind(result, "source") else "By form"
     for name_, groups in ((by_title, result["by_form"]), ("By month", result["by_month"])):
-        details += ["", f"{name_:<24} {'people':>7} {'in CRM':>7} {'owner':>7} {'reply':>7} {'leaked':>7} {'lost':>6}"]
-        details += [f"  {name[:22]:<22} {g['people']:>7} {g['reached_crm']:>7} {g['got_owner']:>7} {g['got_reply']:>7} "
-                    f"{g['leaked']:>7} {g['trace']['lost']:>6}" for name, g in groups.items()]
-    details += ["", "COVERAGE"] + ["  " + c for c in coverage(result)]
+        if len(groups) < 2 and not details:
+            continue                                     # one row says nothing the totals do not
+        out += ["", f"{name_:<24} {'people':>7} {'in CRM':>7} {'owner':>7} {'reply':>7} {'leaked':>7} {'lost':>6}"]
+        out += [f"  {name[:22]:<22} {g['people']:>7} {g['reached_crm']:>7} {g['got_owner']:>7} {g['got_reply']:>7} "
+                f"{g['leaked']:>7} {g['trace']['lost']:>6}" for name, g in groups.items()]
+    out += [""] + cover
     if result.get("seeded"):
-        details += ["", f"Stored {ui.plural(result['seeded'], 'request')} as history (marked as backfilled). "
-                        "Dexraflow never acts on them."]
-    return "\n".join(ui.result(text, tone, summary, summary_title=title,
+        out += ["", f"Stored {ui.plural(result['seeded'], 'request')} as history (marked as backfilled). "
+                    f"Dexraflow never acts on {'it' if result['seeded'] == 1 else 'them'}."]
+    return "\n".join(ui.result(text, tone, funnel_lines(result), summary_title=None, note=note,
                                follow=("Worth following up now (newest first)", follow),
-                               details=details, next_command=command, next_why=why))
+                               details=out, next_command=command, next_why=why))
 
 
 FOLLOWUP_COLUMNS = ("submitted_at", "email", "form", "problem", "what_happened_next", "owner", "repeat_submissions", "crm_link")

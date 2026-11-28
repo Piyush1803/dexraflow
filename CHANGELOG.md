@@ -6,6 +6,33 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `dexraflow rules init` writes the packaged default `rules.yaml` to the current folder, and
+  never overwrites one that is there.
+
+### Changed
+
+- The welcome banner follows the terminal's width, read each time it is drawn: the full
+  mark at 100 columns or more, a smaller mark from 80 to 99, and one line below 80. The
+  logo mark is sampled from the app icon SVG, now shipped in the package. The banner is
+  drawn again whenever the home screen comes back, and a new `clear` menu entry clears the
+  screen and redraws it. It is left out with `NO_COLOR`.
+- The audit's progress is one dim line, rewritten in place on a terminal and cleared when
+  the result prints; plain mode keeps one line each. "You can run the same command again"
+  is shown only when an audit is stopped.
+- The audit's funnel starts at real people, with bars on one scale and the count and share
+  on each row; how submissions became requests is one dim line under the verdict. Rows
+  with a zero count and tables with one row are left out; `audit --details` shows them.
+  The coverage block is dim.
+- The audit's follow-up list says how long each request has waited and what to do next,
+  instead of repeating the reason. The audit header names the period it covers.
+- The home menu says the scorecard covers "the last 7 days" in those words.
+- `suggest`, `ask` and `doctor` say the same thing when there is no rules file: create one
+  with `dexraflow rules init`, or copy rules.yaml from the repository.
+- The home screen takes `?`, `help` and `/help` alike, and the banner and the menu end with
+  the same hint: "Type a number or a command name, or ? for help."
+
 ## [0.2.0] - 2026-11-28
 
 ### Added

@@ -2,20 +2,24 @@
 
 Original artwork, built only from Dexraflow's own logo and name:
   * the wordmark is a block-letter font drawn for this file;
-  * the logo mark is computed from the geometry of the app icon
-    (frontend/public/brand/dexraflow-app-icon.svg): a rounded teal tile, the white upright
-    and D-shaped bowl joined by a bar, and the amber dot.
+  * the logo mark is sampled from the app icon itself (assets/dexraflow-app-icon.svg, a copy
+    of frontend/public/brand/dexraflow-app-icon.svg; see icon.py), so it is the real logo at
+    any size, in the file's own colours: the teal tile, the white mark and the amber dot.
 
-Colours are the website's own, never invented:
-  * app icon: tile #0B6E69, mark #FFFFFF, dot #F2A23A;
-  * site colour tokens (tailwind.config.ts, `dx`): brand-night #3BBFAF, the brand colour the
-    site uses on dark surfaces, for the wordmark; night-ink-muted #95A7A3 for quiet text.
+The wordmark and the quiet text use two of the website's colour tokens (tailwind.config.ts,
+`dx`): brand-night #3BBFAF, the brand colour the site uses on dark surfaces, and
+night-ink-muted #95A7A3.
 
-When it shows: only on a terminal, without --plain or --no-banner, once per session (the
-home screen or the first-run wizard). In truecolor where the terminal says it supports it,
-in the nearest 256 colours where it supports those, and in plain characters otherwise or
-when NO_COLOR is set. Narrower than 80 columns, it is one short line instead; no line it
-prints is ever wider than the terminal.
+The width is read every time the banner is drawn (shutil.get_terminal_size, which honours
+COLUMNS), and the layout follows it:
+  * wide, 100 columns or more: the wordmark and the full-size mark in a frame as wide as the
+    terminal;
+  * medium, 80 to 99 columns: the wordmark and a smaller mark;
+  * narrow, under 80 columns: one line with the name, the version and the tagline.
+No line is ever as wide as the terminal, so nothing wraps.
+
+It shows only on a terminal, in colour (truecolor where the terminal says so, else the nearest
+256 colours, else no colour), and never with NO_COLOR, --plain or --no-banner.
 """
 from __future__ import annotations
 
@@ -24,21 +28,21 @@ import shutil
 import sys
 from typing import Any, Callable
 
-from . import __version__, ui
+from . import __version__, icon, ui
 
-# ---------------------------------------------------------------- brand colours (see the docstring)
-TILE = (0x0B, 0x6E, 0x69)          # app icon tile
-MARK = (0xFF, 0xFF, 0xFF)          # app icon mark
-DOT = (0xF2, 0xA2, 0x3A)           # app icon dot
-WORDMARK = (0x3B, 0xBF, 0xAF)      # dx.brand-night
-MUTED = (0x95, 0xA7, 0xA3)         # dx.night-ink-muted
+# ---------------------------------------------------------------- colours
+_FILL = icon.colours()
+TILE, MARK, DOT = _FILL[0], _FILL[1], _FILL[-1]       # from the app icon file, in drawing order
+WORDMARK = (0x3B, 0xBF, 0xAF)                          # dx.brand-night
+MUTED = (0x95, 0xA7, 0xA3)                             # dx.night-ink-muted
 
 TAGLINE = "Catches and fixes silent leaks in your GTM stack."
 SUBTITLE = "Command-line interface"
-PROMPT = "Type a number, or ? for help."
-MIN_WIDTH = 80                      # narrower than this: the one-line banner
+HINT = "Type a number or a command name, or ? for help."     # the home screen says the same
+WIDE, MEDIUM = 100, 80                                 # the smallest width of each layout
+LOGO_WIDE, LOGO_MEDIUM = 20, 14                        # the mark's width in columns; it is half as many rows
 
-_state = {"shown": False, "enabled": True}
+_state = {"enabled": True}
 
 # ---------------------------------------------------------------- the wordmark: a 5-row block font
 _FONT = {
@@ -58,36 +62,9 @@ def wordmark(text: str = "DEXRAFLOW") -> list[str]:
     return [" ".join(_FONT[c][row] for c in text) for row in range(5)]
 
 
-# ---------------------------------------------------------------- the logo mark, from the app icon's geometry
-def _icon_pixel(u: float, v: float) -> tuple[int, int, int] | None:
-    """The colour of the app icon at (u, v) in its 48 x 48 box, or None outside the tile."""
-    r = 11.0                                                     # the tile's corner radius
-    cx, cy = min(max(u, r), 48 - r), min(max(v, r), 48 - r)
-    if not (0 <= u <= 48 and 0 <= v <= 48) or (u - cx) ** 2 + (v - cy) ** 2 > r * r:
-        return None
-    x, y = (u - 7) / 0.708, (v - 7) / 0.708                      # the mark's own coordinates
-    if (x - 27.5) ** 2 + (y - 24) ** 2 <= 16:                    # the dot
-        return DOT
-
-    def bowl(radius: float, top: float, bottom: float) -> bool:  # the rectangle plus the half disc of the D
-        return (18 <= x <= 24 and top <= y <= bottom) or (x >= 24 and (x - 24) ** 2 + (y - 24) ** 2 <= radius ** 2)
-    if (6 <= x <= 14 and 6 <= y <= 42) or (14 <= x <= 24 and 21.5 <= y <= 26.5) or (bowl(18, 6, 42) and not bowl(10, 14, 34)):
-        return MARK
-    return TILE
-
-
-LOGO = 20                           # logo width in columns; it is LOGO // 2 rows tall
-
-
-def logo_pixels(size: int = LOGO) -> list[list[tuple[int, int, int] | None]]:
-    """The icon sampled on a size x size grid, at the centre of each cell."""
-    step = 48 / size
-    return [[_icon_pixel((i + 0.5) * step, (j + 0.5) * step) for i in range(size)] for j in range(size)]
-
-
 # ---------------------------------------------------------------- colour
 def depth(env: Any = None) -> str:
-    """'truecolor', '256' or 'none' for this terminal. 'none' whenever colour is off (NO_COLOR, --plain)."""
+    """'truecolor', '256' or 'none' for this terminal."""
     env = os.environ if env is None else env
     if not ui.colour_on():
         return "none"
@@ -106,7 +83,7 @@ def to_256(rgb: tuple[int, int, int]) -> int:
     grey_i = min(23, max(0, round((sum(rgb) / 3 - 8) / 10)))
     grey = 8 + 10 * grey_i
 
-    def dist(a: list[int] | tuple[int, ...]) -> int:
+    def dist(a: Any) -> int:
         return sum((x - y) ** 2 for x, y in zip(a, rgb))
     return 232 + grey_i if dist((grey, grey, grey)) < dist(cube_rgb) else 16 + 36 * cube[0] + 6 * cube[1] + cube[2]
 
@@ -124,16 +101,16 @@ def paint(text: str, rgb: tuple[int, int, int], mode: str, bold: bool = False) -
     return f"\x1b[{'1;' if bold else ''}{_sgr(rgb, mode, 38)}m{text}\x1b[0m"
 
 
-def logo_lines(mode: str, size: int = LOGO) -> list[str]:
-    """The logo mark, two pixels per character cell (upper and lower half blocks).
-    In colour: the teal tile, white mark and amber dot. Without colour: the mark alone, as in
-    the site's lockup, since a tile and a mark cannot be told apart in one colour."""
-    px = logo_pixels(size)
+def logo_lines(mode: str, size: int) -> list[str]:
+    """The sampled logo mark, two pixels per character cell (upper and lower half blocks).
+    In colour: the tile, the mark and the dot. Without colour: the mark alone, as in the
+    site's lockup, since a tile and a mark cannot be told apart in one colour."""
+    px = icon.sample(size)
     rows = []
-    for j in range(0, size, 2):
+    for j in range(0, size - 1, 2):
         cells = []
         for top, bottom in zip(px[j], px[j + 1]):
-            if mode == "none":                                   # the mark alone; the dot is left as a gap
+            if mode == "none":
                 t, b = top == MARK, bottom == MARK
                 cells.append("█" if t and b else "▀" if t else "▄" if b else " ")
             elif top is None and bottom is None:
@@ -148,64 +125,114 @@ def logo_lines(mode: str, size: int = LOGO) -> list[str]:
     return rows
 
 
-# ---------------------------------------------------------------- the banner
-def full(mode: str, status: str | None = None) -> list[str]:
-    """The wide banner, exactly MIN_WIDTH columns: thin corner brackets, the wordmark on the
-    left and the logo on the right, then the subtitle and the tagline."""
-    words, logo = wordmark(), logo_lines(mode)
-    gap = MIN_WIDTH - 4 - len(words[0]) - LOGO                  # two columns of margin on each side
+# ---------------------------------------------------------------- fitting text into a width
+def fit_status(status: str, limit: int) -> list[str]:
+    """The status line, broken at its separators when it would be wider than `limit`; a part
+    still too long for a very narrow terminal is cut (and loses its colour)."""
+    if len(ui.strip(status)) <= limit:
+        return [status]
+    sep = next((s for s in (" · ", " | ") if s in status), None)
+    parts = status.split(sep) if sep else [status]
+    parts = [p if len(ui.strip(p)) <= limit else cut(ui.strip(p), limit) for p in parts]
+    lines, line = [], ""
+    for part in parts:
+        candidate = part if not line else line + sep + part
+        if line and len(ui.strip(candidate)) > limit:
+            lines.append(line)
+            line = part
+        else:
+            line = candidate
+    return [l for l in lines + [line] if ui.strip(l)]
+
+
+def cut(text: str, limit: int) -> str:
+    """`text` cut at a word to at most `limit` characters, with an ellipsis when cut."""
+    if len(text) <= limit:
+        return text
+    if limit <= 1:
+        return ""
+    out = ""
+    for w in text.split(" "):
+        if len(out) + len(w) + (1 if out else 0) + 1 > limit:
+            break
+        out = f"{out} {w}" if out else w
+    return (out or text[:limit - 1]).rstrip(" ,.;:·") + "…"
+
+
+# ---------------------------------------------------------------- the layouts
+def framed(mode: str, columns: int, logo_size: int, status: str | None) -> list[str]:
+    """Wide and medium: wordmark left, logo mark right, thin corner brackets as wide as the
+    terminal (one column short of it, so the terminal never wraps a line)."""
+    width = columns - 1
+    words, logo = wordmark(), logo_lines(mode, logo_size)
+    gap = width - 4 - len(words[0]) - logo_size
     top_pad = (len(logo) - len(words)) // 2
     blank = " " * len(words[0])
     body = []
     for j, mark in enumerate(logo):
         w = words[j - top_pad] if 0 <= j - top_pad < len(words) else blank
         body.append("  " + paint(w, WORDMARK, mode, bold=True) + " " * gap + mark + "  ")
-    edge = lambda left, right: paint(left, MUTED, mode) + " " * (MIN_WIDTH - 4) + paint(right, MUTED, mode)   # noqa: E731
-    version = f"v{__version__}"
-    if mode == "none":                                       # without the tile, its empty rows only add height
+    if mode == "none":                                   # without the tile, its empty rows only add height
         body = [row for row in body if row.strip()]
+    edge = lambda left, right: paint(left, MUTED, mode) + " " * (width - 4) + paint(right, MUTED, mode)   # noqa: E731
+    version = f"v{__version__}"
     lines = [edge("┌─", "─┐"), *body, edge("└─", "─┘"),
-             "  " + paint(SUBTITLE, MUTED, mode) + " " * (MIN_WIDTH - 4 - len(SUBTITLE) - len(version)) + paint(version, MUTED, mode),
+             "  " + paint(SUBTITLE, MUTED, mode) + " " * (width - 4 - len(SUBTITLE) - len(version)) + paint(version, MUTED, mode),
              "  " + TAGLINE]
     if status is not None:
-        lines += ["", "  " + status, "  " + PROMPT]
+        lines += [""] + ["  " + s for s in fit_status(status, width - 2)] + ["  " + cut(HINT, width - 2)]
     return lines
 
 
-def compact(mode: str, columns: int, status: str | None = None) -> list[str]:
-    """One line for a narrow terminal, cut to fit: the logo's dot, the name, and as much of
-    the subtitle as there is room for. The status and prompt lines follow if given."""
-    head = "● DEXRAFLOW"
-    tail = f"  {SUBTITLE}  v{__version__}"
-    room = max(0, columns - 1 - len(head))
-    tail = tail if len(tail) <= room else ""
-    line = paint("●", DOT, mode) + " " + paint("DEXRAFLOW", WORDMARK, mode, bold=True) + paint(tail, MUTED, mode)
-    lines = [line if columns > len(head) else paint("DEXRAFLOW"[:max(1, columns - 1)], WORDMARK, mode, bold=True)]
+def compact(mode: str, columns: int, status: str | None) -> list[str]:
+    """Narrow: one line with the name, the version and the tagline, cut to fit."""
+    limit = columns - 1
+    head = f"● DEXRAFLOW v{__version__}"
+    if limit < len(head):
+        first = paint(cut("DEXRAFLOW", limit), WORDMARK, mode, bold=True)
+    else:
+        room = limit - len(head)
+        tail = (" · " + cut(TAGLINE, room - 3)) if room > 9 else ""
+        first = (paint("●", DOT, mode) + " " + paint("DEXRAFLOW", WORDMARK, mode, bold=True) + " "
+                 + paint(f"v{__version__}", MUTED, mode) + paint(tail, MUTED, mode))
+    lines = [first]
     if status is not None:
-        lines += [status, PROMPT]
+        lines += [*fit_status(status, limit), cut(HINT, limit)]
     return lines
+
+
+def layout(columns: int) -> str:
+    return "wide" if columns >= WIDE else "medium" if columns >= MEDIUM else "narrow"
+
+
+def width() -> int:
+    """The terminal's width now (COLUMNS wins when it is set)."""
+    return shutil.get_terminal_size((MEDIUM, 24)).columns
 
 
 def lines(status: str | None = None, columns: int | None = None, mode: str | None = None) -> list[str]:
     mode = depth() if mode is None else mode
-    columns = columns or shutil.get_terminal_size((MIN_WIDTH, 24)).columns
-    return full(mode, status) if columns >= MIN_WIDTH else compact(mode, columns, status)
+    columns = columns or width()
+    kind = layout(columns)
+    if kind == "narrow":
+        return compact(mode, columns, status)
+    return framed(mode, columns, LOGO_WIDE if kind == "wide" else LOGO_MEDIUM, status)
 
 
+# ---------------------------------------------------------------- when to show it
 def wanted() -> bool:
-    """A terminal, and neither --plain nor --no-banner."""
-    return bool(_state["enabled"]) and ui.on_terminal()
+    """A terminal, colour allowed, and neither --plain nor --no-banner."""
+    return bool(_state["enabled"]) and ui.on_terminal() and "NO_COLOR" not in os.environ
 
 
 def configure(enabled: bool = True) -> None:
-    _state.update(enabled=enabled, shown=False)
+    _state.update(enabled=enabled)
 
 
-def show_once(out: Callable[[str], None] = print, status: str | None = None, columns: int | None = None) -> bool:
-    """Print the banner the first time it is asked for in this session. Returns True if printed."""
-    if _state["shown"] or not wanted():
+def show(out: Callable[[str], None] = print, status: str | None = None, columns: int | None = None) -> bool:
+    """Draw the banner at the current width, if it is wanted. Returns True if drawn."""
+    if not wanted():
         return False
-    _state["shown"] = True
     for line in lines(status, columns):
         out(line)
     return True
@@ -213,8 +240,8 @@ def show_once(out: Callable[[str], None] = print, status: str | None = None, col
 
 if __name__ == "__main__":       # a preview for screenshots: python -m dexraflow.banner [columns]
     ui.configure()
-    width = int(sys.argv[1]) if len(sys.argv) > 1 else None
-    for row in lines("HubSpot connected | writes off | Slack not set" if not ui.colour_on() else
-                     ui.paint("HubSpot connected", ui.GOOD) + " · " + ui.paint("writes off", ui.GOOD) + " · "
-                     + ui.paint("Slack not set", ui.WARN), width):
+    cols = int(sys.argv[1]) if len(sys.argv) > 1 else None
+    sep = " · " if ui.colour_on() else " | "
+    example = sep.join([ui.paint("HubSpot connected", ui.GOOD), ui.paint("writes off", ui.GOOD), ui.paint("Slack not set", ui.WARN)])
+    for row in lines(example, cols):
         print(row)

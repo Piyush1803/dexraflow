@@ -2,7 +2,7 @@
 
 With no .env in the folder it starts the setup wizard first. Then it shows the name and
 version, one status line, and a numbered menu. Pick an entry by its number or its name;
-`/help` explains, `/quit` leaves. After a command finishes, the menu comes back.
+`?`, `help` or `/help` explains, `/quit` leaves. After a command finishes, the menu comes back.
 
 Every entry runs an ordinary command, the same as typing it in the shell, with the same
 flags and the same exit codes. A real run (one that may change the CRM) is not in the
@@ -27,13 +27,15 @@ MENU: list[tuple[str, str, str, list[str]]] = [        # (name, description, lab
     ("demo", "The whole flow on made-up data", READ_ONLY, ["demo"]),
     ("audit", "Look back 90 days at what was lost", READ_ONLY, ["audit"]),
     ("run", "Dry run: what Dexraflow would do now", READ_ONLY, ["run", "--dry-run"]),
-    ("scorecard", "How requests did over the last 7 days", READ_ONLY, ["scorecard"]),
+    ("scorecard", "How requests did in the last 7 days", READ_ONLY, ["scorecard"]),
     ("suggest", "Rule changes found in your history (no AI)", READ_ONLY, ["suggest"]),
     ("ask", "Change the rules in plain words (AI)", CHANGES, ["ask"]),
     ("doctor", "Check the setup", READ_ONLY, ["doctor"]),
+    ("clear", "Clear the screen and redraw this menu", READ_ONLY, ["clear"]),
     ("quit", "Leave", "", []),
 ]
 QUIT = {"quit", "/quit", "q", "exit", "/exit"}
+HELP = {"?", "help", "/help"}                          # all three do the same
 
 
 # ---------------------------------------------------------------- status
@@ -84,16 +86,18 @@ def menu_items() -> list[str]:
 
 def screen(status: str) -> list[str]:
     title = ui.paint("Dexraflow", ui.INFO, bold=True) + " " + ui.dim(__version__) if ui.colour_on() else f"Dexraflow {__version__}"
-    return [title, status, ""] + menu_items() + ["", "Type a number or a command name. /help for help, /quit to leave."]
+    return [title, status, ""] + menu_items() + ["", banner.HINT]
 
 
-def first_screen(status: str) -> list[str]:
-    """The first screen of a session: the welcome banner (on a terminal, once) and the menu,
-    or the ordinary screen when the banner is not shown."""
-    shown: list[str] = []
-    if banner.show_once(shown.append, status=status):
-        return shown + [""] + menu_items()
+def home_screen(status: str, columns: int | None = None) -> list[str]:
+    """The home screen: the welcome banner drawn at the terminal's width now, then the menu.
+    Without the banner (not a terminal, NO_COLOR, --plain or --no-banner): the plain screen."""
+    if banner.wanted():
+        return banner.lines(status, columns) + [""] + menu_items()
     return screen(status)
+
+
+CLEAR = "\x1b[2J\x1b[3J\x1b[H"           # clear the screen and the scrollback, cursor to the top
 
 
 def help_lines() -> list[str]:
@@ -140,7 +144,7 @@ def choose(text: str) -> list[str] | None:
 
 
 def menu(*, run: Runner, ask: Ask = input, out: Out = print, status: Callable[[], str]) -> int:
-    for line in first_screen(status()):
+    for line in home_screen(status()):
         out(line)
     while True:
         try:
@@ -148,18 +152,24 @@ def menu(*, run: Runner, ask: Ask = input, out: Out = print, status: Callable[[]
         except (EOFError, KeyboardInterrupt):
             out("")
             return 0
-        if typed.strip().lower() in ("/help", "help", "?"):
+        if typed.strip().lower() in HELP:
             for line in help_lines():
                 out(line)
             continue
         args = choose(typed)
         if args is None:
             if typed.strip():
-                out(f"'{typed.strip()}' is not a choice. Type a number from 1 to {len(MENU)}, a command name, or /help.")
+                out(f"'{typed.strip()}' is not a choice. Type a number from 1 to {len(MENU)}, a command name, or ? for help.")
             continue
         if not args:
             out("Bye.")
             return 0
+        if args == ["clear"]:
+            if ui.on_terminal():
+                out(CLEAR)
+            for line in home_screen(status()):
+                out(line)
+            continue
         if args == ["ask"]:
             try:
                 request = ask("What should change? Say it in plain words (Enter to go back): ").strip()
@@ -175,7 +185,7 @@ def menu(*, run: Runner, ask: Ask = input, out: Out = print, status: Callable[[]
         except KeyboardInterrupt:
             out("Stopped.")
         out("")
-        for line in screen(status()):
+        for line in home_screen(status()):              # redrawn at the width the terminal has now
             out(line)
 
 
@@ -184,7 +194,7 @@ def start(*, run: Runner, ask: Ask = input, secret: Ask = getpass.getpass, out: 
     """`dexraflow` with no arguments: the wizard when there is no .env, then the menu."""
     if not env_path.exists():
         from . import setup_wizard
-        banner.show_once(out)                        # once per session: here, before the wizard
+        banner.show(out)                             # before the wizard; the home screen draws it again after
         if setup_wizard.run(ask=ask, secret=secret, out=out, env_path=env_path, check=check) is None:
             return 1
         out("")

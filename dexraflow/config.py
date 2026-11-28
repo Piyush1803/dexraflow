@@ -38,6 +38,26 @@ class ConfigError(RuntimeError):
     problems: list = []
 
 
+CREATE_RULES = "Create one with `dexraflow rules init`, or copy rules.yaml from the repository."
+DEFAULT_RULES_FILE = Path(__file__).parent / "default_rules.yaml"
+
+
+def no_rules(path: Path | None = None) -> str:
+    """What to say when the rules file is missing, for both ways of installing Dexraflow."""
+    path = path or rules_path()
+    where = "No rules.yaml here." if path == Path("rules.yaml") else f"No rules file at {path}."
+    return f"{where} {CREATE_RULES}"
+
+
+def init_rules(folder: Path | None = None) -> Path:
+    """Write the packaged default rules to rules.yaml in `folder` (the current folder).
+    Refuses with FileExistsError when the file is already there: it is never overwritten."""
+    target = (folder or Path.cwd()) / "rules.yaml"
+    with open(target, "x", encoding="utf-8", newline="\n") as f:          # "x": fail if it exists
+        f.write(DEFAULT_RULES_FILE.read_text(encoding="utf-8"))
+    return target
+
+
 def rules_path() -> Path:
     return Path(os.environ.get("DEXRAFLOW_RULES", "rules.yaml"))
 
