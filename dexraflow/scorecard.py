@@ -1,4 +1,13 @@
-"""The scorecard: what happened to demo requests over the last days, from stored history."""
+"""The scorecard: what happened to demo requests over the last days, from stored history.
+
+How the counts fit together:
+  * "Reached the CRM" counts requests that have a contact. It also says how many of those
+    only have one because Dexraflow created it.
+  * "What Dexraflow did" counts actions. An action that was done and later undone still
+    counts as done, and the number undone is shown.
+  * "Caught by Dexraflow" counts requests: those with at least one action done or waiting
+    for approval. One request can have several actions, so the line states both numbers.
+"""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
@@ -9,6 +18,7 @@ from .storage import Storage
 from .util import elapsed, parse_ts, utcnow
 
 BLOCKED = "blocked: missing scope"
+DONE = ("applied", "undone")       # an undone action was done first, so it still counts as done
 
 
 def _mins(v: float | None) -> str:
@@ -52,10 +62,15 @@ def weekly(storage: Storage, rules: dict, now: datetime | None = None, days: int
             out.append({"name": name, "requests": len(ls), "inside": inside, "share": _pct(inside, len(ls))})
         return out
 
+    # Every count below is about the requests of this period, so the lines can be compared.
+    # An action on an older request is not mixed in; it is counted on a line of its own.
+    in_period = {l["lead_key"] for l in leads}
+    mine = [a for a in actions if a["lead_key"] in in_period]
     did: dict[str, int] = {}
-    for a in actions:
-        if a["status"] == "applied":
+    for a in mine:
+        if a["status"] in DONE:
             did[a["action"]] = did.get(a["action"], 0) + 1
+    created = {a["lead_key"] for a in mine if a["action"] == "create_contact" and a["status"] == "applied"}
     waiting = [{"email": l["email"], "owner": l.get("owner_name") or "No owner", "waiting": elapsed(now - l["_start"])}
                for l in sorted(leads, key=lambda l: l["_start"]) if not l.get("replied_at")]
     inside = sum(1 for m in to_reply if m <= window)
@@ -63,12 +78,17 @@ def weekly(storage: Storage, rules: dict, now: datetime | None = None, days: int
     return {
         "days": days, "window": _mins(window), "received": len(leads), "reached_crm": reached,
         "reached_share": _pct(reached, len(leads)),
+        "created_by_dexraflow": sum(1 for l in leads if l.get("contact_id") and l["lead_key"] in created),
         "median_owner": _mins(median(to_owner) if to_owner else None),
         "median_reply": _mins(median(to_reply) if to_reply else None),
         "answered_inside": _pct(inside, len(leads)), "answered_inside_n": inside,
         "by_owner": share("owner_name", "No owner"), "by_form": share("source", "Unknown"),
-        "caught": len({a["lead_key"] for a in actions if a["status"] in ("applied", "suggested")}),
-        "did": sorted(did.items(), key=lambda kv: -kv[1]),
+        "caught": len({a["lead_key"] for a in mine if a["status"] in (*DONE, "suggested")}),
+        "did": sorted(did.items(), key=lambda kv: (-kv[1], kv[0])),
+        "actions_done": sum(did.values()),
+        "actions_undone": sum(1 for a in mine if a["status"] == "undone"),
+        "actions_waiting": sum(1 for a in mine if a["status"] == "suggested"),
+        "older_requests_acted_on": len({a["lead_key"] for a in actions if a["status"] in (*DONE, "suggested")} - in_period),
         "pending": [{"id": a["id"], "text": describe(a) if describe else a["action"], "email": a.get("email")}
                     for a in actions if a["status"] == "suggested"],
         "blocked": sum(1 for a in actions if a["status"] == BLOCKED),
@@ -76,21 +96,41 @@ def weekly(storage: Storage, rules: dict, now: datetime | None = None, days: int
     }
 
 
+def _plural(n: int, word: str) -> str:
+    return f"{n} {word}" + ("" if n == 1 else "s")
+
+
+def _caught(c: dict) -> str:
+    """Requests caught, and how that number relates to the list of actions below it."""
+    waiting = c["actions_waiting"]
+    if not c["caught"]:
+        return "0 requests"
+    parts = [f"{_plural(c['actions_done'], 'action')} done"]
+    if waiting:
+        parts.append(f"{waiting} waiting for approval")
+    return f"{_plural(c['caught'], 'request')}: {' and '.join(parts)} (a request can have more than one)"
+
+
 def render(c: dict) -> str:
     lines = [f"Dexraflow scorecard, last {c['days']} days", "",
              f"  Demo requests received        {c['received']}",
-             f"  Reached the CRM               {c['reached_crm']} ({c['reached_share']})",
+             f"  Reached the CRM               {c['reached_crm']} ({c['reached_share']}; {c['created_by_dexraflow']} created by Dexraflow)",
              f"  Median time to owner          {c['median_owner']}",
              f"  Median time to first reply    {c['median_reply']}",
              f"  Answered inside {c['window']:<13} {c['answered_inside_n']} ({c['answered_inside']})",
-             f"  Caught by Dexraflow           {c['caught']}",
+             f"  Caught by Dexraflow           {_caught(c)}",
              f"  Still with no logged reply    {c['waiting_total']}"]
     for title, rows in (("By owner", c["by_owner"]), ("By form", c["by_form"])):
         if rows:
             lines += ["", f"{title} (answered inside {c['window']})"]
             lines += [f"  {r['name']:<28} {r['inside']} of {r['requests']} ({r['share']})" for r in rows]
     if c["did"]:
-        lines += ["", "What Dexraflow did"] + [f"  {name.replace('_', ' '):<28} {n}" for name, n in c["did"]]
+        lines += ["", "What Dexraflow did (actions; an undone action still counts as done)"]
+        lines += [f"  {name.replace('_', ' '):<28} {n}" for name, n in c["did"]]
+        lines += [f"  {'total':<28} {c['actions_done']}" + (f" (of these, {c['actions_undone']} undone afterwards)" if c["actions_undone"] else "")]
+    if c["older_requests_acted_on"]:
+        lines += ["", f"Not counted above: actions in this period on {_plural(c['older_requests_acted_on'], 'older request')}, "
+                      f"received before the last {c['days']} days."]
     if c["blocked"]:
         lines += ["", f"Blocked by a missing CRM permission: {c['blocked']}"]
     if c["pending"]:
