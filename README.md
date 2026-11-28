@@ -35,6 +35,7 @@ can send a webhook, and reply from HubSpot.<br>
   - [Audit](#audit)
   - [Promises](#promises)
 - [What works today](#what-works-today)
+- [What is planned](#what-is-planned)
 
 ## The problem
 
@@ -230,3 +231,13 @@ Connectors, with the status `dexraflow connector list` shows:
 | `slack` | Notifier | official | An incoming webhook. |
 | `console` | Notifier | official | Prints messages in the terminal. |
 | `memory` | CRM and lead source | official | Built in, for the demo and the tests; not for real data. |
+
+## What is planned
+
+These are plans, not features. None of them exists in the code today, and there are no dates.
+
+- **Goal mode:** say an outcome in plain words and get a plan of rule changes to reach it.
+- **A local dashboard** to see the same results in a browser on your machine.
+- **A Salesforce connector.**
+- **A hosted version is planned,** for teams that would rather not run it themselves.
+- **More connectors,** each one only once it has been asked for at least twice.
