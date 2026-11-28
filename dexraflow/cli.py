@@ -1,6 +1,6 @@
 """The `dexraflow` command.
 
-  dexraflow demo                 the whole flow on built-in made-up data (no accounts, no keys)
+  dexraflow demo [--short]       the whole flow on built-in made-up data (no accounts, no keys)
   dexraflow run [--dry-run]      follow demo requests and act on the stuck ones
   dexraflow apply <id>           do a suggested (or blocked) action
   dexraflow undo <id>            put back the previous owner
@@ -183,7 +183,8 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="dexraflow", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--version", action="version", version=f"dexraflow {__version__}")
     sub = ap.add_subparsers(dest="command", required=True)
-    sub.add_parser("demo", help="run the whole flow on built-in made-up data")
+    d = sub.add_parser("demo", help="run the whole flow on built-in made-up data")
+    d.add_argument("--short", action="store_true", help="only the first three steps: report, act, approve and undo")
     r = sub.add_parser("run", help="follow demo requests and act on the stuck ones")
     r.add_argument("--dry-run", action="store_true", help="report only: change, log and post nothing")
     for verb, text in (("apply", "do a suggested or blocked action"), ("undo", "put back the previous owner")):
@@ -203,7 +204,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if a.command == "demo":
             from .demo import run_demo
-            return run_demo()
+            return run_demo(short=a.short)
         if a.command == "connector":
             from . import connector_kit as kit
             try:

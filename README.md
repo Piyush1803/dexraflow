@@ -29,6 +29,7 @@ dexraflow demo
 ```
 
 You will see five demo requests, four of them stuck in different places, and what Dexraflow does about each.
+`dexraflow demo --short` shows only the first three steps: report, act, approve and undo.
 
 ## Run it on your HubSpot
 

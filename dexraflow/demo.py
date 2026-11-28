@@ -68,16 +68,17 @@ def _live_leads(crm: MemoryCRM, source: MemorySource, now: datetime) -> None:
     crm.add_reply(cid, "call", ago(28))
 
 
-def run_demo(out: Callable[[str], None] = print, now: datetime | None = None) -> int:
+def run_demo(out: Callable[[str], None] = print, now: datetime | None = None, short: bool = False) -> int:
+    """`short` stops after step 3 (report, act, approve and undo): the part the README recording shows."""
     now = now or datetime.now(timezone.utc)
     tmp = Path(tempfile.mkdtemp(prefix="dexraflow-demo-"))
     try:
-        return _demo(out, now, tmp)
+        return _demo(out, now, tmp, short)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def _demo(out: Callable[[str], None], now: datetime, tmp: Path) -> int:
+def _demo(out: Callable[[str], None], now: datetime, tmp: Path, short: bool = False) -> int:
     def step(n: int, title: str) -> None:
         out(f"\n{'=' * 72}\n {n}. {title}\n{'=' * 72}")
 
@@ -118,6 +119,10 @@ def _demo(out: Callable[[str], None], now: datetime, tmp: Path) -> int:
     out(f"   action {assigned['id']} is now '{e.undo(assigned['id'])['status']}'")
     again = engine().run(now)
     out(f"   Run again: {len(again['acted'])} new actions. Nothing is ever done twice.")
+
+    if short:
+        out("\nThat is the short version. `dexraflow demo` goes on to the scorecard, the suggestions and `ask`.")
+        return 0
 
     step(4, "The scorecard")
     card = weekly(storage, load_rules(rules_path), now, days=21, describe=e.describe)
