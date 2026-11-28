@@ -53,6 +53,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- The README explains what Dexraflow is for before setup, with diagrams of how it works,
+  a table of commands, folding sections and common questions. It no longer says a hosted
+  version exists; one is planned.
 - The scorecard's "Reached the CRM" line says how many requests only reached it because
   Dexraflow created the contact.
 - The scorecard's "Caught by Dexraflow" line states the requests caught, the actions done
