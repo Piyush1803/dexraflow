@@ -38,6 +38,11 @@ can send a webhook, and reply from HubSpot.<br>
 - [What is planned](#what-is-planned)
 - [Install and first run](#install-and-first-run)
 - [Reference](#reference)
+- [Building on Dexraflow](#building-on-dexraflow)
+  - [Adding a connector](#adding-a-connector)
+  - [Consultants and agencies](#consultants-and-agencies)
+  - [Contributing](#contributing)
+- [FAQ](#faq)
 
 ## The problem
 
@@ -409,5 +414,100 @@ promise, so that promise was not checked.
 - **No telemetry.** Nothing is sent anywhere except the calls you configure: HubSpot, your Slack
   webhook, and the AI provider when you use `ask`.
 - **Secrets only in .env.** They are masked in errors, in `--debug` output and in the log file.
+
+</details>
+
+## Building on Dexraflow
+
+### Adding a connector
+
+A connector is one file that lets Dexraflow talk to one tool: a CRM, a lead source or a
+notifier. A coding agent can do this by following [AGENTS.md](AGENTS.md); the full guide is
+[CONNECTORS.md](CONNECTORS.md).
+
+1. Scaffold it in a clone: `dexraflow connector new <name> --type crm|source|notifier`.
+2. Before any code, write what the tool promises to do in plain words in
+   `docs/connectors/<name>.md`, from the vendor's current documentation, with links and the
+   date. Reuse a promise type where one fits ([docs/promises.md](docs/promises.md)).
+3. Implement the reads first.
+4. Implement writes last, through the write guard, off by default.
+5. Fill the fixtures with made-up data, including a case where the promise is kept and one
+   where it is broken.
+6. Run `dexraflow connector check <name>` until every line passes.
+7. The status stays experimental until a person confirms the connector on a sandbox account.
+
+### Consultants and agencies
+
+The code is MIT licensed: you may install it for clients and change it for them. Help with
+setting it up, or with running an audit, can be requested through
+[dexraflow.com](https://www.dexraflow.com).
+
+### Contributing
+
+Start with [CONTRIBUTING.md](CONTRIBUTING.md). Commit messages follow Conventional Commits.
+To run the tests, install the extras first:
+
+```bash
+pip install -e ".[ai,dev]"
+pytest
+```
+
+To report a bug, paste the output of `dexraflow report-bug` into an issue; it holds no keys,
+account ids or lead data. Report security problems as described in [SECURITY.md](SECURITY.md).
+
+Released under the [MIT licence](LICENSE).
+
+## FAQ
+
+<details>
+<summary><b>Will it write to my CRM?</b></summary>
+
+Only when you switch an action's rule on in rules.yaml and add your account id to
+`ALLOWED_WRITE_PORTALS`. Until then it only reports. In `suggest` mode it waits for your
+approval of each action.
+
+</details>
+
+<details>
+<summary><b>Does my data go to an AI model?</b></summary>
+
+No lead or contact data ever does. Only `dexraflow ask` calls a model, with your own key, and it
+sends your request, the rules, the schema, your reps' display names and scorecard totals.
+Everything else works without AI.
+
+</details>
+
+<details>
+<summary><b>What does it cost to run?</b></summary>
+
+The code is free under the MIT licence. It runs on your own machine, so the costs are your
+machine, the HubSpot API calls it makes within your HubSpot plan's limits, and, only if you use
+`dexraflow ask`, what your AI provider charges for those requests.
+
+</details>
+
+<details>
+<summary><b>My tool is not supported. What now?</b></summary>
+
+Any tool that can send a web request can send leads to the inbound webhook
+(`python -m dexraflow.webhook`). For anything else, build a connector with the steps under
+[Adding a connector](#adding-a-connector), with or without a coding agent.
+
+</details>
+
+<details>
+<summary><b>How do I undo a change?</b></summary>
+
+`dexraflow undo <id>` puts back the previous owner after an assignment or an escalation.
+`dexraflow suggest undo` and `dexraflow ask undo` revert a rule change. A created contact or
+task is not undone; remove it in HubSpot if you need to.
+
+</details>
+
+<details>
+<summary><b>What can the audit not see?</b></summary>
+
+Form fills HubSpot filed as spam, replies made outside the CRM and never logged, and leads from
+forms or tools that are not connected. Every report says so in its coverage.
 
 </details>
