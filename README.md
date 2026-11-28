@@ -224,7 +224,8 @@ Each result starts with a one-sentence verdict, then a short summary, the reques
 following up, the details, and a "Next:" line with the most useful command to run now.
 Colour is used only in a terminal. Add `--plain` for plain text (also used automatically
 when the output goes to a file or a pipe, or when `NO_COLOR` is set), and `--mask` to hide
-the middle of email addresses for screenshots and recordings.
+the middle of email addresses for screenshots and recordings. The home screen opens with a
+welcome banner once per session; `--no-banner` leaves it out.
 
 Something went wrong? Every error has a code, a likely cause and a next step. Look the code
 up in [TROUBLESHOOTING.md](TROUBLESHOOTING.md), or add `--debug` to the command.

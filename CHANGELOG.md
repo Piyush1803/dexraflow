@@ -16,6 +16,11 @@ All notable changes to this project are recorded here. The format follows
   input), the portal id and an optional Slack webhook, writes `.env` readable by its owner
   only with just those values, and runs the setup check. It never sets
   `ALLOWED_WRITE_PORTALS`.
+- A welcome banner on the home screen and before the setup wizard, once per session: the
+  DEXRAFLOW wordmark and the logo mark drawn from the app icon, in the website's brand
+  colours (truecolor, or the nearest 256 colours), and one short line on terminals narrower
+  than 80 columns. It is left out with `--no-banner`, `--plain`, or when the output is not
+  a terminal, and has no colour when `NO_COLOR` is set.
 - `--plain` for plain text and `--mask` to hide the middle of email addresses. Plain text is
   also used when the output is not a terminal or `NO_COLOR` is set.
 - `dexraflow audit`: a read-only look back over the last 7 to 365 days (90 by default). It
