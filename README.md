@@ -23,6 +23,25 @@ logged reply, and fixes or reports the ones that got stuck.<br>
 can send a webhook, and reply from HubSpot.<br>
 **Status:** developer preview, version 0.3.0. It runs on your own machine.
 
+## Try it in a minute
+
+You need Python 3.10, 3.11 or 3.12. Check with `python3 --version`. A stock Mac's `python3`
+may be 3.9, which fails to install (with an error about `setup.py` and editable mode); use
+`python3.12` instead (`brew install python@3.12` if you do not have it).
+
+```bash
+git clone https://github.com/dexraflow/dexraflow.git
+cd dexraflow
+python3.12 -m venv ~/.venvs/dexraflow
+source ~/.venvs/dexraflow/bin/activate
+pip install -e ".[ai,dev]"
+dexraflow demo
+```
+
+The demo needs no account, no key and no network, and writes nothing. Keep the virtualenv
+outside iCloud-synced folders such as ~/Documents: macOS can hide files there and break the
+install.
+
 ## See it work
 
 These come from `dexraflow demo`. Run it yourself, or `dexraflow demo --short` for steps 1 to 3.
@@ -71,8 +90,12 @@ With the rules on, it creates the missing contact, assigns the owner and reminds
 
 <sub>Runs on made-up data. No accounts, no keys, nothing leaves your machine.</sub>
 
+Some figures in the demo shift slightly depending on the day of the week.
+
 ## Contents
 
+- [Try it in a minute](#try-it-in-a-minute)
+- [See it work](#see-it-work)
 - [The problem](#the-problem)
 - [How it works](#how-it-works)
   - [Detect](#detect)
@@ -220,8 +243,11 @@ rule change through an AI model, using your own provider key (`ANTHROPIC_API_KEY
 - **Confirmation:** you see each changed rule before and after, and the difference in
   rules.yaml, and it is applied only when you answer yes. `dexraflow ask undo` reverts it,
   the same as `dexraflow suggest undo`.
-- The model's answer is never run as code or as a command. Without a key, `ask` explains how
-  to add one and exits with code 2; everything else works without it.
+- The model's answer is never run as code or as a command.
+- `ask` needs a HubSpot connection and an AI key. With neither set, the HubSpot message comes
+  first ("Set HUBSPOT_ACCESS_TOKEN and HUBSPOT_PORTAL_ID in .env", exit code 1). With HubSpot
+  connected but no AI key, it explains how to add one and exits with code 2. Everything else
+  works without an AI key.
 
 ### Audit
 
@@ -292,12 +318,12 @@ and is tested, but no command runs it yet.
 | `dexraflow demo` | Works | Made-up data, no account, no key. `--short` shows the first three steps. |
 | `dexraflow doctor` | Works | Read-only setup check. `--send-test` posts one test message to Slack. |
 | `dexraflow run` | Works | Every action starts off. `--dry-run` reports only. |
-| `dexraflow apply` and `dexraflow undo` | Works | Undo covers owner changes. |
+| `dexraflow apply <id>` and `dexraflow undo <id>` | Works | Undo covers owner changes. |
 | `dexraflow scorecard` | Works | |
 | `dexraflow audit` | Works | Read-only; keeps a local history file. |
 | `dexraflow suggest` | Works | Plain code, no AI. |
-| `dexraflow ask` | Experimental | Needs your own Anthropic key. The project's tests use a stand-in model, not a live one. |
-| `dexraflow connector` (`list`, `new`, `check`) | Works | `new` and `check` need a clone of the repository. |
+| `dexraflow ask` | Experimental | Needs a HubSpot connection and your own Anthropic key. The project's tests use a stand-in model, not a live one. |
+| `dexraflow connector list`, `dexraflow connector new <name>`, `dexraflow connector check <name>` | Works | `new` and `check` need a clone of the repository. |
 | `dexraflow owners` and `dexraflow owners pick` | Works | Lists owners (name, ID, active), never their emails; `pick` writes `rotation_owner_ids` after asking. |
 | `dexraflow report-bug` | Works | Holds no keys, account ids or lead data. |
 | `dexraflow rules init` | Works | Never overwrites a rules.yaml. |
@@ -330,7 +356,6 @@ These are plans, not features. None of them exists in the code today, and there 
 
 You need Python 3.10, 3.11 or 3.12.
 
-<!-- TODO(team): check the repository's visibility before launch; the clone command below needs it to be public. -->
 ```bash
 git clone https://github.com/dexraflow/dexraflow.git
 cd dexraflow
@@ -349,13 +374,13 @@ outside iCloud-synced folders. Anything else: [TROUBLESHOOTING.md](TROUBLESHOOTI
 
 Then:
 
-1. **Connect HubSpot.** Run `dexraflow` in the folder you will work from. With no `.env`
+1. **See it work on made-up data:** `dexraflow demo --short`. In a terminal it unfolds step by step, as if
+   it were working live; add `--no-delay` (or set `DEXRAFLOW_NO_DELAY=1`) to print it all at once.
+2. **Connect HubSpot.** Run `dexraflow` in the folder you will work from. With no `.env`
    there, it asks for your HubSpot access token (hidden as you type), your portal id and,
    if you want one, a Slack webhook, and writes `.env` readable only by you. Then it asks who
    should get new demo requests, from your HubSpot owners (it writes them to rules.yaml only
    after asking), and runs the setup check. It never switches writes on.
-2. **See it work on made-up data:** `dexraflow demo --short`. In a terminal it unfolds step by step, as if
-   it were working live; add `--no-delay` (or set `DEXRAFLOW_NO_DELAY=1`) to print it all at once.
 3. **Look back at what was lost:** list your demo form's id under `hubspot_form_ids` and your
    own domains under `audit.internal_domains` in rules.yaml (a clone has one; elsewhere,
    `dexraflow rules init` writes it), then run `dexraflow audit`.
@@ -645,6 +670,5 @@ forms or tools that are not connected. Every report says so in its coverage.
 
 ---
 
-<!-- TODO(team): confirm the exact wording of the sentence about the name and logo. -->
 The code is [MIT licensed](LICENSE). The Dexraflow name and logo are not covered by that licence: you may use them
 to refer to this project, but not to suggest that a fork is the official one. See [docs/brand.md](docs/brand.md).
