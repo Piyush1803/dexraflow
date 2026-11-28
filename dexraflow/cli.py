@@ -1,5 +1,6 @@
 """The `dexraflow` command.
 
+  dexraflow                      the home screen: a menu of the commands below (the setup wizard on first run)
   dexraflow demo [--short]       the whole flow on built-in made-up data (no accounts, no keys)
   dexraflow doctor [--send-test] check the setup: settings, keys, scopes, Slack, storage, clock
   dexraflow run [--dry-run]      follow demo requests and act on the stuck ones
@@ -14,7 +15,8 @@
   dexraflow connector check <name>
   dexraflow report-bug           a summary that is safe to paste into an issue
 
-Add --debug to any command to see the technical details of an error (secrets stay masked).
+Add --debug to any command to see the technical details of an error (secrets stay masked),
+--plain for plain text without colour, and --mask to hide the middle of email addresses.
 
 Every action is "off" until rules.yaml turns it on, so `run` only reports at first.
 
@@ -360,8 +362,11 @@ def _parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="dexraflow", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--version", action="version", version=f"dexraflow {__version__}")
     ap.add_argument("--debug", action="store_true", help="show the technical details of an error (secrets stay masked)")
+    ap.add_argument("--plain", action="store_true", help="plain text: no colour and no symbols")
+    ap.add_argument("--mask", action="store_true", help="hide the middle of email addresses, for screenshots and recordings")
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument("--debug", action="store_true", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
+    for flag in ("--debug", "--plain", "--mask"):
+        common.add_argument(flag, action="store_true", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
     sub = ap.add_subparsers(dest="command", required=True)
 
     def add(name: str, text: str) -> argparse.ArgumentParser:
@@ -476,12 +481,15 @@ def _dispatch(a: argparse.Namespace) -> int:
                    scorecard=weekly(engine.ctx.storage, engine.ctx.rules))
 
 
-def main(argv: list[str] | None = None) -> int:
-    a = _parser().parse_args(argv)
-    debug = bool(getattr(a, "debug", False)) or os.environ.get("DEXRAFLOW_DEBUG", "").lower() in ("1", "true", "yes")
-    _plain_output()
-    load_dotenv()
-    logs.setup(debug, to_file=a.command not in ("demo", "connector", "report-bug"))
+GLOBAL_FLAGS = ("--debug", "--plain", "--mask")
+
+
+def _debug(a: argparse.Namespace | None = None, argv: list[str] | None = None) -> bool:
+    return (bool(getattr(a, "debug", False)) or "--debug" in (argv or [])
+            or os.environ.get("DEXRAFLOW_DEBUG", "").lower() in ("1", "true", "yes"))
+
+
+def _guarded(a: argparse.Namespace, debug: bool) -> int:
     try:
         return _dispatch(a)
     except KeyboardInterrupt:
@@ -492,6 +500,40 @@ def main(argv: list[str] | None = None) -> int:
         logs.record_error(told.code, told.kind, a.command)
         print(errors.render(e, debug))
         return 1
+
+
+def run_args(args: list[str], debug: bool = False) -> int:
+    """Run one command as if it had been typed in the shell (used by the home screen)."""
+    try:
+        a = _parser().parse_args(args)
+    except SystemExit as e:                # a mistyped flag: argparse has already said what is wrong
+        return int(e.code or 0)
+    return _guarded(a, debug or _debug(a))
+
+
+def interactive() -> bool:
+    try:
+        return sys.stdin.isatty() and sys.stdout.isatty()
+    except (AttributeError, ValueError):
+        return False
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    _plain_output()
+    ui.configure(plain="--plain" in argv, mask="--mask" in argv)
+    try:
+        if not [x for x in argv if x not in GLOBAL_FLAGS] and interactive():
+            load_dotenv()
+            logs.setup(_debug(argv=argv), to_file=True)
+            from . import home
+            return home.start(run=lambda args: run_args(args, _debug(argv=argv)))
+        a = _parser().parse_args(argv)
+        load_dotenv()
+        logs.setup(_debug(a), to_file=a.command not in ("demo", "connector", "report-bug"))
+        return _guarded(a, _debug(a))
+    finally:
+        ui.restore()
 
 
 if __name__ == "__main__":
