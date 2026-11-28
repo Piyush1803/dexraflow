@@ -23,13 +23,53 @@ logged reply, and fixes or reports the ones that got stuck.<br>
 can send a webhook, and reply from HubSpot.<br>
 **Status:** developer preview, version 0.3.0. It runs on your own machine.
 
-<!-- TODO(team): record docs/assets/demo.gif from `dexraflow demo --short --mask` (scripts/record-demo.sh), then uncomment:
-<p align="center"><img src="docs/assets/demo.gif" alt="The short demo"></p>
--->
+## See it work
 
-The short demo runs on made-up data: five demo requests come in and four are stuck, Dexraflow
-reports what it would do, then fixes them once the rules are on, and one change is approved
-and one undone.
+These come from `dexraflow demo`. Run it yourself, or `dexraflow demo --short` for steps 1 to 3.
+
+### 1. Detect
+
+`dexraflow run` reports and changes nothing: every write is off until you switch a rule on.
+
+<img src="docs/assets/detect.png" width="740" alt="Terminal output of dexraflow run with every rule off: it followed 5 demo requests, changed nothing, and lists what it would do: create a contact, assign an owner, remind two owners and escalate one request.">
+
+### 2. Act
+
+With the rules on, it creates the missing contact, assigns the owner and reminds the rep; each Slack message says how to undo it, and the escalation waits for your approval.
+
+<img src="docs/assets/act.png" width="740" alt="Terminal output of the second dexraflow run with rules on: Slack messages for a contact created, an owner assigned with dexraflow undo 2, two reminders, and an escalation waiting for dexraflow apply 5, then the five actions, four applied and one suggested.">
+
+### 3. Approve and undo
+
+`dexraflow apply 5` approves the escalation, `dexraflow undo 2` reverts one change, and a second run does nothing twice.
+
+<img src="docs/assets/approve-undo.png" width="740" alt="Terminal output of dexraflow apply 5 reassigning the escalated request, then dexraflow undo 2 putting the owner change back, then a run that makes 0 new actions.">
+
+### 4. Scorecard
+
+`dexraflow scorecard` shows how many requests were answered inside the reply window and who is still waiting.
+
+<img src="docs/assets/scorecard.png" width="707" alt="Terminal output of the dexraflow scorecard for the last 21 days: 60 requests, 43 answered inside 60 minutes, 11 still with no logged reply listed with their owner and wait, and the results by owner, by form and by action.">
+
+### 5. Suggest
+
+`dexraflow suggest` finds patterns in the history with plain code, no AI; you apply one, and `dexraflow suggest undo` reverts it.
+
+<img src="docs/assets/suggest.png" width="694" alt="Terminal output of dexraflow suggest finding that weekend leads wait longer and proposing Jo Placeholder for them, then dexraflow suggest apply showing the one-line change to rules.yaml and saving it as change 2.">
+
+### 6. Ask
+
+`dexraflow ask` changes a rule in plain words; the model sees the rules and totals, never lead or contact data, and a risky change is refused. The demo uses a canned reply, so no AI key is used.
+
+<img src="docs/assets/ask.png" width="706" alt="Terminal output of dexraflow ask changing reply_window_minutes from 60 to 30 after a yes, then refusing dexraflow ask &quot;turn every check off&quot; as risky; both say the model was sent no lead or contact data.">
+
+### 7. Audit
+
+`dexraflow audit --days 90` looks back, read-only, at what was lost before Dexraflow was installed.
+
+<img src="docs/assets/audit.png" width="726" alt="Terminal output of dexraflow audit --days 90: 7 of 36 real requests look lost, a funnel from 36 people to 26 replies, the requests worth following up with how long they have waited, what went wrong, and the results by form and by month.">
+
+<sub>Runs on made-up data. No accounts, no keys, nothing leaves your machine.</sub>
 
 ## Contents
 
