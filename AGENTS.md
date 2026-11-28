@@ -15,27 +15,41 @@ guide for people is [CONNECTORS.md](CONNECTORS.md).
 2. **Read the vendor's current official API documentation before writing any call.** Open
    it now. Do not rely on memory: endpoints, paging, auth and permission names change. Put
    the links you used, and the date, in `docs/connectors/<name>.md`.
-3. **Implement the read methods first** and fill in the fixtures in
+3. **Write the tool's promise in plain words before any code**, in the "What it promises"
+   section of `docs/connectors/<name>.md`: what goes in, what should come out, the window,
+   how each side is counted, whether a single miss is normal, and what "not kept" looks
+   like. Take it from the vendor's current documentation, with links and the date. See
+   [docs/promises.md](docs/promises.md).
+   - **Reuse an existing promise type** from `dexraflow/promises.py` (`TYPES`) where one
+     fits, and declare it as `promises = (TYPES["..."],)`.
+   - **If the tool fits none, stop and ask the person** before declaring a new one.
+   - **Never invent a promise from memory.** If the documentation does not say what the
+     tool does, ask.
+   - Fill in `promise_kept.json` and `promise_broken.json` in the fixtures folder with
+     made-up ids and times: one case where the promise is kept, one where it is broken.
+4. **Implement the read methods first** and fill in the fixtures in
    `tests/connectors/fixtures/<name>/` until the contract tests pass.
-4. **Implement writes last.** They stay off by default and every one goes through the
+5. **Implement writes last.** They stay off by default and every one goes through the
    write guard (`_write` in the scaffolded CRM file, which checks `ALLOWED_WRITE_PORTALS`).
    Never call the vendor's write endpoints any other way. Declare a capability only when
    its method works.
-5. **Request the narrowest permissions the vendor offers**, read-only where possible, and
+6. **Request the narrowest permissions the vendor offers**, read-only where possible, and
    list each one in `docs/connectors/<name>.md`.
-6. **Read credentials from environment variables only.** Never print, log or commit them,
+7. **Read credentials from environment variables only.** Never print, log or commit them,
    and never put them in an error message, a URL you log, a test or a fixture.
-7. **Never test writes on a production account.** Use the vendor's sandbox or developer
+8. **Never test writes on a production account.** Use the vendor's sandbox or developer
    account. If the user does not have one, stop and tell them to create one.
-8. **Run the check and show its output** before you say the work is done.
+9. **Run the check and show its output** before you say the work is done. It fails until
+   the promise is declared and its fixtures show a kept and a broken case.
 
    ```bash
    dexraflow connector check <name>
    ```
 
-9. **Leave `status = "experimental"`** until the user confirms a real run on a sandbox.
-   Passing the contract tests does not prove the connector is correct against the real
-   service. Say that to the user in your final message.
+10. **Leave `status = "experimental"`** until a person confirms the connector, and its
+    promise, on a sandbox account and says so. Passing the contract tests does not prove
+    the connector is correct against the real service. Say that to the user in your final
+    message.
 
 ## Rules for every change
 

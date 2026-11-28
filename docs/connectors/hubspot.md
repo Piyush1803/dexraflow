@@ -14,6 +14,17 @@
 | Assign or change an owner | Yes, off by default | `crm.objects.contacts.write` |
 | Create a reminder task | Yes, off by default | `crm.objects.contacts.write` |
 
+## What it promises
+
+See [docs/promises.md](../promises.md).
+
+| Promise | What goes in | What should come out | Window | Fuzzy |
+|---|---|---|---|---|
+| `contact_to_owner` | A contact is created | It gets an owner | 30 minutes (`grace_minutes_no_owner`) | No |
+| `owner_to_reply` | A contact gets an owner | A reply is logged on it | 60 minutes (`reply_window_minutes`) | No |
+
+The form fill that starts the path is the HubSpot forms connector's promise, `form_to_contact`.
+
 ## What it does not support
 
 - Replies made outside HubSpot and never logged there. They look like no reply.

@@ -52,6 +52,28 @@ The names are in `dexraflow/capabilities.py`: `read_contacts`, `read_owners`,
 | `community` | Contributed, reviewed, and confirmed by its author on a real sandbox run. |
 | `experimental` | Passes the contract tests. Not confirmed against the real service. Every new connector starts here. |
 
+### Promises
+
+Every CRM and source connector declares what its tool promises to do, so Dexraflow can
+check it for silent breaks: what goes in, what should come out, within what window. A form
+tool promises that a submission becomes a contact; an enrichment tool, that a new contact
+gets enriched. [docs/promises.md](docs/promises.md) explains promises, with worked examples.
+
+- **Write the promise first,** in plain words, in the "What it promises" section of
+  `docs/connectors/<name>.md`, from the vendor's current documentation, with the links and
+  the date you read them. Before any code.
+- **Reuse a promise type** from `dexraflow/promises.py` where one fits:
+  `form_to_contact`, `contact_to_owner`, `owner_to_reply`, `contact_enriched`,
+  `signal_to_alert`, `enrolled_to_first_touch`.
+- **If the tool fits none, stop and ask a maintainer** in an issue before declaring a new
+  type. Never invent a promise from memory.
+- **Show it kept and broken.** The fixtures `promise_kept.json` and `promise_broken.json`
+  hold made-up ids and times; `dexraflow connector check` fails without both.
+- **A side the tool does not expose is not a failure.** The audit and the setup check say
+  "this tool does not expose X, so Y was not checked."
+
+A notifier declares no promise: the message it sends is the end of the line.
+
 ## The ten-minute path, with a coding agent
 
 1. Clone the repository and install it.
@@ -130,10 +152,11 @@ that every write is refused unless writes are switched on. No test makes a live 
 
 ## Contribute it back
 
-1. Fill in `docs/connectors/<name>.md`: permissions, settings, the documentation you used,
-   and the date and account type of your sandbox run.
-2. Keep `status = "experimental"` unless you did a real sandbox run. If you did, say so in
-   the pull request and set `status = "community"`.
+1. Fill in `docs/connectors/<name>.md`: what it promises, permissions, settings, the
+   documentation you used, and the date and account type of your sandbox run.
+2. Keep `status = "experimental"` until a person has confirmed the connector, and its
+   promise, on a sandbox account. Whoever did that says so in the pull request, and then
+   the status becomes `"community"`.
 3. Run `pytest` and `dexraflow connector check <name>`.
 4. Open a pull request as described in [CONTRIBUTING.md](CONTRIBUTING.md). Include the
    output of the check. Fixtures must hold made-up data only: no real names, addresses,
