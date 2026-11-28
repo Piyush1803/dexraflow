@@ -1,455 +1,513 @@
-<h1 align="center">Dexraflow</h1>
+<!-- TODO(team): add docs/assets/banner.png (the Dexraflow wordmark). The page reads well without it: the alt text stands in. -->
+<p align="center"><img src="docs/assets/banner.png" alt="Dexraflow"></p>
+
+<p align="center"><b>Catch and fix the demo requests nobody answered. Then improve your setup by asking in plain words.</b></p>
 
 <p align="center">
-  <b>Catch the demo requests nobody answered, and fix them before the lead goes cold.</b><br>
-  For HubSpot and Slack. Runs on your own machine. Every change it can make starts switched off.
+  <a href=".github/workflows/ci.yml"><img src="https://github.com/dexraflow/dexraflow/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-blue" alt="MIT licence"></a>
+  <img src="https://img.shields.io/badge/python-3.10%20to%203.12-blue" alt="Python 3.10 to 3.12">
 </p>
 
-<p align="center">
-  <a href="https://github.com/dexraflow/dexraflow/actions/workflows/ci.yml"><img src="https://github.com/dexraflow/dexraflow/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-</p>
-
-<p align="center">
-  <a href="#the-problem">The problem</a> ·
-  <a href="#how-it-works">How it works</a> ·
-  <a href="#try-it-in-one-minute">Try it</a> ·
-  <a href="#run-it-on-your-hubspot">Set up</a> ·
-  <a href="#everyday-commands">Commands</a> ·
-  <a href="#safety">Safety</a> ·
-  <a href="#questions">Questions</a>
-</p>
-
-<!-- Demo GIF placeholder. Record it with scripts/record-demo.sh, save it as docs/demo.gif, then uncomment:
-![dexraflow demo](docs/demo.gif)
+<!-- TODO(team): record docs/assets/demo.gif from `dexraflow demo --short --mask` (scripts/record-demo.sh), then uncomment:
+<p align="center"><img src="docs/assets/demo.gif" alt="The short demo"></p>
 -->
+
+The short demo runs on made-up data: five demo requests come in and four are stuck, Dexraflow
+reports what it would do, then fixes them once the rules are on, and one change is approved
+and one undone.
+
+**What it is:** a command-line tool that follows each demo request from the form to the first
+logged reply, and fixes or reports the ones that got stuck.<br>
+**Who it is for:** teams that take demo requests through HubSpot forms, or through any tool that
+can send a webhook, and reply from HubSpot.<br>
+**Status:** developer preview, version 0.3.0. It runs on your own machine.
+
+## Contents
+
+- [The problem](#the-problem)
+- [How it works](#how-it-works)
+  - [Detect](#detect)
+  - [Act](#act)
+  - [Measure](#measure)
+  - [Suggest](#suggest)
+  - [Ask](#ask)
+  - [Audit](#audit)
+  - [Promises](#promises)
+- [What works today](#what-works-today)
+- [What is planned](#what-is-planned)
+- [Install and first run](#install-and-first-run)
+- [Reference](#reference)
+- [Building on Dexraflow](#building-on-dexraflow)
+  - [Adding a connector](#adding-a-connector)
+  - [Consultants and agencies](#consultants-and-agencies)
+  - [Contributing](#contributing)
+- [FAQ](#faq)
 
 ## The problem
 
-Someone fills in your demo form. Then one of four things goes wrong, and nobody notices:
-
-| Where it gets stuck | What the buyer experiences |
-|---|---|
-| The form never turns into a contact in your CRM | Silence |
-| The contact exists, but nobody owns it | Silence |
-| A rep owns it, but never replies | Silence |
-| The rep was reminded, and still nothing | Silence, and the lead goes to a competitor |
-
-It is common. In Clay's September 2026 test of 6,346 demo forms, about two-thirds of
-companies never replied ([source](https://www.clay.com/blog/claygent-experiment-speed-to-lead)).
-Nobody sees it, because every tool involved reports that it is working.
-
-**Dexraflow follows each demo request from the form to the rep's first reply, and acts
-when it gets stuck.**
+Someone fills in your demo form, and then nothing happens. The form fill never becomes a
+contact, the contact never gets an owner, or the owner never replies. Every tool involved
+still reports that it is working, so nobody notices until the lead has gone cold. In a
+third-party study, Clay's September 2026 test of 6,346 demo forms found that about two-thirds
+got no reply ([source](https://www.clay.com/blog/claygent-experiment-speed-to-lead)).
 
 ## How it works
 
-Every hour (or however often you run it), Dexraflow looks at each recent demo request and
-asks four questions. A "no" means the request is stuck, and Dexraflow does the fix next to it.
-
 ```mermaid
-flowchart TD
-    A([Someone fills in your demo form]) --> B(Is there a contact in the CRM after 15 minutes?)
-    B -- no --> B1[Dexraflow creates the contact from the form fields]
-    B -- yes --> C
-    B1 --> C(Does it have an owner after 30 minutes?)
-    C -- no --> C1[Dexraflow assigns the next rep in your rotation]
-    C -- yes --> D
-    C1 --> D(Is there a logged reply after 60 minutes?)
-    D -- yes --> E([Answered: nothing to do])
-    D -- no --> D1[Dexraflow reminds the owner and creates a task]
-    D1 --> F(Is there a logged reply after 120 minutes?)
-    F -- yes --> E
-    F -- no --> F1[Dexraflow tells the manager and reassigns the lead]
+flowchart LR
+    IN["Form fills and webhook leads"] --> D["Detect<br>four checks"]
+    D --> A["Act<br>off, suggest or auto"]
+    A --> M["Measure<br>scorecard"]
+    M --> S["Suggest<br>rule changes from history, no AI"]
+    S --> R["rules.yaml"]
+    Q["Ask<br>rule changes in plain words"] --> R
+    R --> D
+    H[("Past demo requests in HubSpot")] -.-> U["Audit<br>read-only look-back"]
+    U -.->|"history, marked as backfilled"| M
 ```
 
-The times are yours to change in `rules.yaml`. A reply is an email, call or meeting logged
-on the contact in your CRM.
+A run (`dexraflow run`, every hour from cron or a scheduler you choose) detects stuck demo
+requests and acts on them as the rules say. The scorecard measures what happened, suggest
+proposes rule changes from that history, and ask changes the rules in plain words. The audit
+is separate: it looks back once, reads only, and changes nothing in your tools.
 
-| A demo request is stuck when | Dexraflow's action | Rule in `rules.yaml` | Can be undone |
+### Detect
+
+A run follows every demo request from the last `lookback_days` (default 7) and runs four
+checks on each. The clock starts at the form fill, or at the contact's creation when there is
+no form fill.
+
+| Check | A demo request is stuck when | Waits for (rules.yaml, default) | Action it leads to |
 |---|---|---|---|
-| The form was filled in and there is no contact after 15 minutes | Creates the contact from the form fields | `create_contact` | No |
-| The contact has no owner after 30 minutes | Assigns the next rep in your rotation | `assign_owner` | Yes |
-| There is no logged reply after 60 minutes | Reminds the owner and creates a task for them | `remind_owner` | No |
-| There is still no logged reply after 120 minutes | Tells the manager and reassigns to the next rep | `escalate` | Yes |
+| `form_no_contact` | the form was filled in and there is no contact | `form_to_contact_minutes`, 15 | `create_contact` |
+| `no_owner` | the contact has no owner | `grace_minutes_no_owner`, 30 | `assign_owner` |
+| `no_reply_remind` | the contact has an owner but no logged reply | `reply_window_minutes`, 60 | `remind_owner` |
+| `no_reply_escalate` | there is still no logged reply | `escalate_after_minutes`, 120 | `escalate` |
 
-### You decide how much it does
+A reply is an email, a call or a meeting logged on the contact in HubSpot. An email from the
+lead does not count. Demo requests come from the HubSpot forms listed under
+`hubspot_form_ids` and from the inbound webhook (`sources` in rules.yaml). Change any of these
+values in rules.yaml, or with `dexraflow suggest` and `dexraflow ask`.
 
-Each rule has a mode. Every rule starts at `off`, so on day one Dexraflow only tells you
-what it would do.
+### Act
 
-```mermaid
-flowchart LR
-    off["off<br/>report only:<br/>change nothing"] --> suggest["suggest<br/>post the fix<br/>and wait for your yes"] --> auto["auto<br/>do the fix, log it,<br/>tell the team"]
-```
-
-### Where it sits
-
-Dexraflow is a small program you run yourself, next to the tools you already have. It
-keeps its log of actions in a file on your machine.
-
-```mermaid
-flowchart LR
-    HF[HubSpot forms] --> DX
-    WH[Any other form tool,<br/>by webhook] --> DX
-    DX["Dexraflow, on your machine<br/>rules.yaml and the action log"] -- "only rules you turned on,<br/>only accounts you allowed" --> CRM[HubSpot:<br/>contacts, owners, tasks]
-    DX --> SL[Slack, or the terminal]
-```
-
-## Try it in one minute
-
-No accounts and no keys. The demo runs on built-in made-up data, and nothing leaves your
-machine. Python 3.10 to 3.12 is supported.
-
-```bash
-pip install git+https://github.com/dexraflow/dexraflow.git
-```
-
-```bash
-dexraflow demo
-```
-
-You will see five demo requests, four of them stuck in different places, and what
-Dexraflow does about each. `dexraflow demo --short` shows only the first three steps:
-report, act, approve and undo.
-
-<details>
-<summary><b>See what the demo prints</b> (shortened)</summary>
-
-```text
-A walk-through on made-up data: five new demo requests, four of them stuck.
-
-What you will see
-  DEXRAFLOW DEMO: made-up data, no accounts, no keys, nothing leaves this machine.
-  Five demo requests just came in. Four of them are stuck in different places.
-
- 1. Every write starts off: `dexraflow run` only reports
-   Followed 5 demo requests. Nothing was changed.
-   would create contact for alex.example@example.com: form fill had no contact after 15 minutes
-   would assign owner for blake.sample@example.com: no owner after 30 minutes
-   would remind owner for casey.placeholder@example.com: no logged reply after 60 minutes
-   would escalate for devon.demo@example.com: no logged reply after 2 hours
-
- 2. Turn the rules on, then run again
-   [slack] Missing contact created. A Demo request form fill from alex.example@example.com
-           never reached the CRM (form fill had no contact after 15 minutes).
-   [slack] Owner assigned. blake.sample@example.com had no owner after 30 minutes.
-           It now belongs to *Riley Example*. To undo: `dexraflow undo 2`
-   [slack] Escalated: approval needed to reassign. devon.demo@example.com has no logged
-           reply after 2 hours. Suggested: reassign to *Jo Placeholder*. To approve: `dexraflow apply 5`
-
- 3. Approve the suggestion, and undo one change
-   $ dexraflow apply 5
-   action 5 is now 'applied'
-   $ dexraflow undo 2
-   action 2 is now 'undone'
-   Run again: 0 new actions. Nothing is ever done twice.
-```
-
-The full demo goes on to the scorecard, suggested rule changes, changing rules in plain
-words, and a look back at what was lost before Dexraflow was installed.
-
-</details>
-
-## Run it on your HubSpot
-
-1. **Create a HubSpot private app (or service key)** with the scopes for what you want.
-
-   | Use | Scopes |
-   |---|---|
-   | Read-only (`run` reports, `scorecard`, `suggest`) | `crm.objects.contacts.read`, `crm.objects.owners.read`, `forms` |
-   | Optional, to read the details of logged emails | `sales-email-read` |
-   | Optional, for the look-back audit to see which lost requests became deals | `crm.objects.deals.read` |
-   | Writes (assign an owner, create a missing contact, create a task) | `crm.objects.contacts.write` |
-
-   Scope names are from HubSpot's API reference, checked on 24 November 2026. Tasks have no
-   scope of their own; HubSpot lists `crm.objects.contacts.write` for creating one.
-
-2. **Connect it.** Run `dexraflow` with no arguments, in the folder you will run it from.
-
-   ```bash
-   dexraflow
-   ```
-
-   With no `.env` in the folder it asks for the access token (hidden as you type), the
-   portal id and, if you want one, a Slack webhook. It writes `.env` with only those values,
-   readable only by you, then runs the setup check. It never switches writes on.
-
-   You can also copy `.env.example` to `.env` and fill it in by hand. Leave
-   `ALLOWED_WRITE_PORTALS` empty for now.
-
-3. **Create `rules.yaml`** with `dexraflow rules init` (or copy it from this repository), then
-   put your demo form's id under `hubspot_form_ids`. Set `timezone` to your team's time zone.
-
-4. **Check the setup.** This is read-only: it creates, changes and sends nothing.
-
-   ```bash
-   dexraflow doctor
-   ```
-
-   Each line says pass, warn or fail, with the cause and the fix. It checks your settings,
-   the key, each scope your rules need, Slack, storage and the clock.
-
-5. **Run it.** Nothing is changed: every rule starts off.
-
-   ```bash
-   dexraflow run
-   ```
-
-6. **Turn rules on** when the report looks right. Add your portal id to
-   `ALLOWED_WRITE_PORTALS`, list your reps under `rotation_owner_ids`, and set rules in
-   `rules.yaml` to `suggest` or `auto`. Then run `dexraflow run` every hour, for example
-   from cron.
-
-Add `SLACK_WEBHOOK_URL` to get messages in Slack. Without it they are printed in the terminal.
-
-## Everyday commands
-
-| Command | What it does | Changes your CRM? |
+| Action | What it does | Undo |
 |---|---|---|
-| `dexraflow` | The home screen: a menu of the commands below, and the setup on the first run | No (its run is always a dry run) |
-| `dexraflow demo` | The whole flow on made-up data | No |
-| `dexraflow doctor` | Checks the setup, with a fix for each problem | No |
-| `dexraflow run` | Follows demo requests and acts on the stuck ones | Only rules you turned on |
-| `dexraflow run --dry-run` | Reports what a run would do | No |
-| `dexraflow apply <id>` | Does an action that is waiting for approval | Yes, that one action |
-| `dexraflow undo <id>` | Puts back the previous owner | Yes, that one action |
-| `dexraflow scorecard` | Requests, time to owner, time to reply, what was caught | No |
-| `dexraflow audit` | Looks back 90 days at what was lost before Dexraflow | No, never |
-| `dexraflow suggest` | Rule changes proposed from your history, without AI | No (it changes `rules.yaml` when you apply one) |
-| `dexraflow ask "..."` | Changes the rules in plain words | No (it changes `rules.yaml` after you say yes) |
-| `dexraflow connector list` | The connectors and their status | No |
-| `dexraflow report-bug` | A summary that is safe to paste into an issue | No |
-| `dexraflow rules init` | Writes the default `rules.yaml` to this folder; never overwrites one | No |
+| `create_contact` | Creates the contact from the form fields (email, first and last name, company, job title, phone, website), unless a contact appeared in the meantime. | No |
+| `assign_owner` | Assigns the next rep in `rotation_owner_ids`, or the weekend or after-hours owner when set, or `fallback_owner_id`. It checks first that nobody has set an owner in the meantime. | Yes |
+| `remind_owner` | Creates a task for the owner in HubSpot ("Reply to this demo request") and sends a message. | No |
+| `escalate` | Tells the manager (`manager_slack_mention`) and reassigns the request to the next rep. With nobody to reassign to, it only tells the manager. | Yes, when it reassigned |
 
-Each result starts with a one-sentence verdict, then a short summary, the requests worth
-following up, the details, and a "Next:" line with the most useful command to run now.
-Colour is used only in a terminal. Add `--plain` for plain text (also used automatically
-when the output goes to a file or a pipe, or when `NO_COLOR` is set), and `--mask` to hide
-the middle of email addresses for screenshots and recordings. The home screen shows a
-welcome banner sized to the terminal; `--no-banner` leaves it out.
+Each action has a mode in rules.yaml:
 
-Something went wrong? Every error has a code, a likely cause and a next step. Look the code
-up in [TROUBLESHOOTING.md](TROUBLESHOOTING.md), or add `--debug` to the command.
+- **off**: report what it would do. Nothing is changed, logged or sent. **Every action starts off.**
+- **suggest**: log the action, send a message, and wait for `dexraflow apply <id>`.
+- **auto**: do it, log it and send a message.
 
-## More it can do
+Nothing is written to HubSpot unless the action's rule is on **and** the HubSpot account id is
+listed in `ALLOWED_WRITE_PORTALS` in `.env` (the write guard). The guard also checks that the
+key belongs to that account. `dexraflow undo <id>` puts back the previous owner. Every action is
+recorded once per demo request and check, so nothing is ever done twice, and two runs never
+work at the same time. `dexraflow run --dry-run` reports without changing, logging or sending
+anything. Messages go to Slack when `SLACK_WEBHOOK_URL` is set, and to the terminal otherwise.
 
-<details>
-<summary><b>Look back: what was lost before you installed it</b></summary>
+### Measure
 
-```bash
-dexraflow audit --days 90
-```
+`dexraflow scorecard` (the last 7 days; `--days` changes that, `--json` prints the numbers):
 
-The audit reads up to a year of demo requests (90 days by default) and shows how many
-reached the CRM, got an owner and got a reply, and how many leaked at each step. For every
-leaked request it checks what happened next: it later became a deal, it was contacted
-another way, or nothing happened. Only the last group is counted as likely lost. Each form
-is shown by its name in HubSpot.
-
-- **It is strictly read-only.** It never creates, changes or sends anything in your CRM or
-  in Slack, whatever your write settings are. Nothing leaves your machine and no AI model is
-  called.
-- **It is resumable.** If it is interrupted, run the same command again and it continues.
-- **It seeds your history.** The audited requests are stored locally and marked as
-  backfilled, so the scorecard and `suggest` have data from day one. Dexraflow never acts
-  on a backfilled request. Use `--no-save` to skip this.
-- **Leave out your own addresses.** List your domains under `audit.internal_domains` in
-  `rules.yaml`, or pass `--exclude-domain yourcompany.com`.
-
-```bash
-dexraflow audit --html report.html --csv followup.csv   # a one-page report, and who to follow up now
-dexraflow audit --summary                                # totals only: no names, emails or record ids
-dexraflow audit --deal-rate 20% --deal-value 5000        # an estimate, from your own two figures
-```
-
-> **`report.html` and `followup.csv` contain contact data** (email addresses and owner
-> names). They are written to your machine and nowhere else. Do not commit them or share
-> them without thinking about who will read them. `--summary` is the output that is safe to
-> share: Dexraflow never sends it anywhere either.
-
-To also see which lost requests later became a deal, add the read scope
-`crm.objects.deals.read` to your HubSpot app. It is optional: without it the audit runs and
-says that it cannot tell.
-
-What the audit cannot see, and says so in every output: replies made outside the CRM and
-never logged, leads from forms or tools that are not connected, and what each connected tool
-says it cannot show, such as submissions HubSpot blocked as spam (they are not available
-through the API, and HubSpot deletes them after 90 days).
-
-</details>
-
-<details>
-<summary><b>Improve your rules: suggestions from your history, or plain words</b></summary>
-
-`dexraflow suggest` finds patterns in your own history with plain code, no AI: for example,
-weekend leads that wait far longer than weekday ones. Each suggestion shows the numbers
-behind it and the exact change to `rules.yaml`.
-
-```bash
-dexraflow suggest                 # list the suggestions
-dexraflow suggest apply <id>      # apply one
-dexraflow suggest undo            # put the last change back
-```
-
-`dexraflow ask` changes the rules in plain words:
-
-```bash
-dexraflow ask "remind reps after 30 minutes, not 60"
-dexraflow ask undo
-```
-
-Both show the change as a before and after, record it, and can undo it. `ask` needs
-`pip install "dexraflow[ai]"` and `ANTHROPIC_API_KEY`; everything else works without them.
-See [Safety](#safety) for what the AI model is and is not sent.
-
-</details>
-
-<details>
-<summary><b>Leads from other form tools</b></summary>
-
-Any tool that can send a web request can send a lead. Start the endpoint with
-`python -m dexraflow.webhook` and set `LEAD_WEBHOOK_SECRET`.
-
-```bash
-curl -X POST http://localhost:8010/hooks/lead \
-  -H "X-Dexraflow-Secret: $LEAD_WEBHOOK_SECRET" \
-  -H "Content-Type: application/json" \
-  -d '{"email": "ada.example@example.com", "name": "Ada Example", "source": "Typeform: demo request", "submitted_at": "2026-11-27T09:30:00Z", "fields": {"company": "Example Co"}}'
-```
-
-`email` is the one required field. A webhook lead goes through the same four checks.
-
-</details>
-
-<details>
-<summary><b>Connect another tool</b></summary>
-
-A CRM, a form tool or a place to send messages is one connector file. The connector kit
-scaffolds it and checks it against the same tests the HubSpot and Slack connectors pass:
-
-```bash
-dexraflow connector new <name> --type crm|source|notifier
-dexraflow connector check <name>
-```
-
-You can build one by hand or with a coding agent. See [CONNECTORS.md](CONNECTORS.md).
-
-</details>
-
-## Safety
-
-| Promise | How it is kept |
+| Line | What it means |
 |---|---|
-| **Writes are off by default** | Every rule starts as `off`, so `run` only reports what it would do. `--dry-run` forces that for one run. |
-| **Only accounts you allow** | A write guard sits in front of the CRM. No write can reach a HubSpot portal that is not listed in `ALLOWED_WRITE_PORTALS`. |
-| **Nothing is done twice** | Every action is logged. Dexraflow never acts twice on the same lead for the same check. Owner changes can be undone. |
-| **A failure never leaves your CRM half-changed** | Every outside call has a timeout and is retried on a rate limit or a temporary failure. What still fails is skipped, recorded and reported at the end of the run, and the rest continues. An action is recorded as in progress before the CRM is touched, so an interrupted run is never repeated blindly. If storage is unavailable, a run stops before any write. If Slack is down, CRM actions still run and the messages are sent on the next run. Two runs never work at the same time. |
-| **Secrets are never printed** | Keys and webhook addresses are masked in errors, in `--debug` output and in the local log file. |
-| **No lead data goes to an AI model** | `dexraflow ask` sends the model your request, the rule values that can be changed, the rules schema, the display names of your sales reps, and scorecard totals. It never sends lead or contact data: no emails, names, phone numbers, company names, record ids or form answers. A test builds the model's input from realistic data and fails if any of that appears. |
-| **The AI model can only propose** | It can propose a change to a field in the rules schema, and nothing else. Its answer is validated, shown to you as a before and after, and applied only when you answer yes. It is never run as code or as a command. |
-| **No telemetry and no crash reporting** | Dexraflow sends nothing anywhere except the calls you configure: your CRM, your Slack webhook, and the AI provider when you use `ask`. The log file stays on your machine. |
+| Demo requests received | Requests that started in the period. |
+| Reached the CRM | How many have a contact, and how many only because Dexraflow created it. |
+| Median time to owner | From the request to the owner being assigned. |
+| Median time to first reply | From the request to the first logged reply. |
+| Answered inside the reply window | Replies within `reply_window_minutes`. |
+| Caught by Dexraflow | Requests with an action done or waiting for approval, and the number of actions. |
+| Still with no logged reply | Requests that have not had a logged reply yet. |
 
-## What it does not do yet
+Below that: the same figures by owner and by form, what Dexraflow did, the actions waiting for
+approval, and the requests still without a reply.
 
-- Salesforce (in progress) and other CRMs. You can build a connector for your own tool with
-  the [connector kit](CONNECTORS.md).
-- Say why a lead went missing. It finds the stuck lead and fixes it; it does not yet tell
-  you which sync or workflow failed.
-- See form fills that HubSpot filed as spam. HubSpot's API does not return them.
-- See replies sent from an inbox that is not connected to your CRM. Every message says
-  "no logged reply" for that reason.
+### Suggest
 
-See [ROADMAP.md](ROADMAP.md).
+`dexraflow suggest` looks at the last 28 days of history with plain code, without AI, and
+proposes a rule change when one of these patterns holds, with the numbers behind it:
 
-## Questions
+- leads that arrive at the weekend, or outside business hours, wait much longer: give them
+  to the rep who answers them best (or leave the choice to you when nobody stands out);
+- one rep answers far fewer leads on time than the rest of a team of three or more: take
+  them out of the rotation;
+- most reminders get no reply before the escalation time: tell the manager sooner;
+- most stuck leads are stuck at one step: let Dexraflow fix that step by itself, or assign
+  an owner sooner.
 
-<details>
-<summary><b>Will it change things in my CRM without asking?</b></summary>
+A pattern needs at least five leads. `dexraflow suggest apply <id>` checks the change
+against the rules schema and refuses risky values, shows the difference in rules.yaml,
+writes only the changed lines and records the change. `dexraflow suggest undo` reverts it,
+and `dexraflow suggest history` lists the changes.
 
-Not unless you tell it to. Every rule starts as `off`. A rule set to `suggest` posts the fix
-and waits for `dexraflow apply <id>`. Only a rule you set to `auto` acts by itself, and only
-on a HubSpot portal listed in `ALLOWED_WRITE_PORTALS`.
+### Ask
 
-</details>
+`dexraflow ask "remind reps after 30 minutes, not 60"` turns a request in plain words into a
+rule change through an AI model, using your own provider key (`ANTHROPIC_API_KEY`, and
+`pip install "dexraflow[ai]"`).
 
-<details>
-<summary><b>Does my lead data go to an AI model?</b></summary>
+- **What the model is sent:** your request, the current values of the rules that may be
+  changed, the rules schema, the display names of your reps, and scorecard totals. Never lead
+  or contact data: no emails, names, phone numbers, company names, record ids or form
+  answers. A check on every request stops it if any appears.
+- **Refused before anything is sent:** a request that contains an email address.
+- **Refused after:** an answer that does not fit the rules schema, an owner who is not one of
+  your reps, and a risky result, such as a wait under five minutes, every check off, the
+  manager told before the owner is reminded, or every lead going to one person.
+- **Confirmation:** you see each changed rule before and after, and the difference in
+  rules.yaml, and it is applied only when you answer yes. `dexraflow ask undo` reverts it.
+- The model's answer is never run as code or as a command. Without a key, `ask` explains how
+  to add one and exits with code 2; everything else works without it.
 
-No. The checks, the scorecard, `suggest` and the audit use plain code and no AI. Only
-`dexraflow ask` calls a model, and it never sends lead or contact data. See [Safety](#safety).
+### Audit
 
-</details>
+`dexraflow audit` looks back over the last 90 days (`--days`, 7 to 365) at what happened to
+demo requests before Dexraflow was installed. It only reads: nothing is changed in your tools
+and nothing is sent. A local history file is kept, and the requests in it are marked as
+backfilled so Dexraflow never acts on them (`--no-save` keeps nothing). An interrupted audit
+continues where it stopped.
 
-<details>
-<summary><b>Do I need Slack?</b></summary>
+The report shows:
 
-No. Without `SLACK_WEBHOOK_URL`, every message is printed in the terminal instead.
+- one verdict, and how submissions became people and real requests, after leaving out your
+  own and test addresses (`audit.internal_domains` and `audit.exclude_emails` in rules.yaml);
+- a funnel: real people, in the CRM, got an owner, got a reply;
+- the requests worth following up now, with how long they have waited and a next step;
+- what went wrong, each request counted once: never became a contact, a contact with no
+  owner, no logged reply, owner assigned late (`audit.late_owner_hours`, 24), reply later
+  than the reply window;
+- what happened next to those: later became a deal, contacted another way or late, or no
+  further activity (likely lost);
+- the same by form or source and by month, when there is more than one row (`--details`
+  shows everything);
+- the coverage, including what the audit cannot see (listed in full under Reference, below).
 
-</details>
+`--html` writes a one-page report and `--csv` the requests to follow up; both contain contact
+data and stay on your machine. `--summary` prints totals only. An estimate of lost value
+appears only when you give your own `--deal-rate` and `--deal-value`.
 
-<details>
-<summary><b>What happens if HubSpot or Slack is down during a run?</b></summary>
+### Promises
 
-Dexraflow retries, then skips what still fails, finishes everything else, and lists what it
-skipped. The next run picks the skipped items up. A run that skipped something ends with
-exit code 3, so a schedule can tell. Messages Slack did not take are sent on the next run.
+A promise is what a connected tool says it will do: when something goes in (a form fill), what
+should come out (a contact) and within what window. Each connector can declare its promises,
+and four generic checks can test them from ids and times alone, so a tool that is not
+form-to-CRM can be checked for silent breaks too. HubSpot's form, owner and reply path is the
+first declared set; see [docs/promises.md](docs/promises.md).
 
-</details>
+The generic checks exist as a tested library. They are not yet run on a schedule, and their
+findings are not yet posted anywhere.
 
-<details>
-<summary><b>It says "no logged reply", but my rep did reply</b></summary>
+## What works today
 
-Dexraflow only sees replies that are logged on the contact in your CRM: an email, a call or
-a meeting. A reply sent from an inbox that is not connected to the CRM looks like no reply.
-Connect the rep's inbox to HubSpot, or log the reply on the contact.
+"Works" means it is built and tested. "Experimental" means it is built and passes its tests
+but has not been confirmed against the real service. "Library only" means the code exists
+and is tested, but no command runs it yet.
 
-</details>
+| Capability | Status | Notes |
+|---|---|---|
+| `dexraflow` (home screen) | Works | A menu of the commands, with a status line. Its run is always a dry run. |
+| Setup wizard | Works | Opens from `dexraflow` when there is no `.env`. Never switches writes on. |
+| `dexraflow demo` | Works | Made-up data, no account, no key. `--short` shows the first three steps. |
+| `dexraflow doctor` | Works | Read-only setup check. `--send-test` posts one test message to Slack. |
+| `dexraflow run` | Works | Every action starts off. `--dry-run` reports only. |
+| `dexraflow apply` and `dexraflow undo` | Works | Undo covers owner changes. |
+| `dexraflow scorecard` | Works | |
+| `dexraflow audit` | Works | Read-only; keeps a local history file. |
+| `dexraflow suggest` | Works | Plain code, no AI. |
+| `dexraflow ask` | Experimental | Needs your own Anthropic key. The project's tests use a stand-in model, not a live one. |
+| `dexraflow connector` (`list`, `new`, `check`) | Works | `new` and `check` need a clone of the repository. |
+| `dexraflow report-bug` | Works | Holds no keys, account ids or lead data. |
+| `dexraflow rules init` | Works | Never overwrites a rules.yaml. |
+| Promise checks | Library only | Tested; not yet run on a schedule. |
 
-<details>
-<summary><b>I use another CRM or form tool</b></summary>
+Connectors, with the status `dexraflow connector list` shows:
 
-Leads from any form tool can come in through the webhook (see [More it can do](#more-it-can-do)).
-For another CRM, a connector is one file: see [CONNECTORS.md](CONNECTORS.md).
+| Connector | Kind | Status | Notes |
+|---|---|---|---|
+| `hubspot` | CRM | official | Reads contacts, owners, logged replies and deals; writes behind the write guard. |
+| `hubspot_forms` | Lead source | official | The forms listed in `hubspot_form_ids`. |
+| `webhook` | Lead source | official | The inbound webhook, `python -m dexraflow.webhook`. |
+| `generic_webhook` | Lead source | experimental | Reads submissions from any JSON endpoint. |
+| `slack` | Notifier | official | An incoming webhook. |
+| `console` | Notifier | official | Prints messages in the terminal. |
+| `memory` | CRM and lead source | official | Built in, for the demo and the tests; not for real data. |
 
-</details>
+## What is planned
 
-<details>
-<summary><b><code>ModuleNotFoundError</code> on macOS</b></summary>
+These are plans, not features. None of them exists in the code today, and there are no dates.
 
-The virtual environment is probably in a folder that iCloud syncs, such as Desktop or
-Documents. iCloud can mark files in it as hidden, and Python then skips them. Run this in
-the project folder:
+- **Goal mode:** say an outcome in plain words and get a plan of rule changes to reach it.
+- **A local dashboard** to see the same results in a browser on your machine.
+- **A Salesforce connector.**
+- **A hosted version is planned,** for teams that would rather not run it themselves.
+- **More connectors,** each one only once it has been asked for at least twice.
 
+## Install and first run
+
+You need Python 3.10, 3.11 or 3.12.
+
+<!-- TODO(team): check the repository's visibility before launch; the clone command below needs it to be public. -->
 ```bash
-chflags -R nohidden .venv
+git clone https://github.com/dexraflow/dexraflow.git
+cd dexraflow
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e ".[ai,dev]"
 ```
 
-Or keep the virtual environment outside iCloud-synced folders, for example:
+On macOS, if `dexraflow` then fails with `ModuleNotFoundError`, the virtual environment is
+probably in a folder that iCloud syncs (Desktop or Documents), and iCloud has hidden files in
+it. Run `chflags -R nohidden .venv` in the project folder, or create the virtual environment
+outside iCloud-synced folders. Anything else: [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
-```bash
-python3 -m venv ~/.venvs/dexraflow && source ~/.venvs/dexraflow/bin/activate
-```
+Then:
+
+1. **Connect HubSpot.** Run `dexraflow` in the folder you will work from. With no `.env`
+   there, it asks for your HubSpot access token (hidden as you type), your portal id and,
+   if you want one, a Slack webhook, writes `.env` readable only by you, and runs the setup
+   check. It never switches writes on.
+2. **See it work on made-up data:** `dexraflow demo --short`.
+3. **Look back at what was lost:** list your demo form's id under `hubspot_form_ids` and your
+   own domains under `audit.internal_domains` in rules.yaml (a clone has one; elsewhere,
+   `dexraflow rules init` writes it), then run `dexraflow audit`.
+
+Nothing is written to HubSpot until you switch a rule on in rules.yaml **and** add your
+account id to `ALLOWED_WRITE_PORTALS`. Until then `dexraflow run` only reports.
+
+The HubSpot key needs these scopes (from the code's own checks and calls):
+
+| Use | Scopes |
+|---|---|
+| Reading demo requests, contacts, calls and meetings (needed) | `crm.objects.contacts.read`, `crm.objects.owners.read`, `forms` |
+| Reading logged emails (optional; without it, an email reply can look like no reply) | `sales-email-read` |
+| The audit telling which lost requests later became a deal (optional) | `crm.objects.deals.read` |
+| Writes: create a contact, assign an owner, create a task (only when a rule is on) | `crm.objects.contacts.write` |
+
+## Reference
+
+<details>
+<summary><b>Commands, flags and exit codes</b></summary>
+
+| Command | Flags | What it does |
+|---|---|---|
+| `dexraflow` | | The home screen; the setup wizard when there is no `.env`. Only in a terminal. |
+| `dexraflow demo` | `--short` | The whole flow on made-up data, or only its first three steps. |
+| `dexraflow doctor` | `--send-test` | The setup check. Read-only, except one Slack test message with `--send-test`. |
+| `dexraflow run` | `--dry-run` | Follow demo requests and act on the stuck ones. |
+| `dexraflow apply <id>` | `--force` | Do a suggested, blocked or failed action. `--force` retries one that was interrupted, after you checked the record. |
+| `dexraflow undo <id>` | | Put back the previous owner. |
+| `dexraflow scorecard` | `--days N` (7), `--json` | What happened over the last days. |
+| `dexraflow audit` | `--days N` (90), `--html FILE`, `--csv FILE`, `--summary`, `--exclude-domain DOMAIN`, `--deal-rate RATE`, `--deal-value AMOUNT`, `--fresh`, `--no-save`, `--details` | The read-only look-back. |
+| `dexraflow suggest` | `list`, `apply <id> [owner]`, `undo [n]`, `history` | Rule changes from your history, without AI. |
+| `dexraflow ask "<request>"` | `undo` | Rule changes in plain words. |
+| `dexraflow connector list` | | The connectors and their status. |
+| `dexraflow connector new <name>` | `--type crm\|source\|notifier` | Scaffold a connector. Needs a clone. |
+| `dexraflow connector check <name>` | | Run its contract tests and promise checks. Needs a clone. |
+| `dexraflow report-bug` | | A summary that is safe to paste into an issue. |
+| `dexraflow rules init` | | Write the default rules.yaml to this folder. |
+
+Every command also takes `--debug` (the technical details of an error, with secrets masked),
+`--plain` (no colour), `--mask` (hide the middle of email addresses) and `--no-banner`.
+
+Exit codes: **0** done; **1** an error, or a failed setup check; **2** `ask` has no AI key, or
+the command line was not understood; **3** a run finished but skipped items because something
+outside failed; **130** stopped with Ctrl-C.
 
 </details>
 
 <details>
-<summary><b>Something does not work</b></summary>
+<summary><b>Settings in .env</b></summary>
 
-Run `dexraflow doctor` first: it names the problem and the fix. Every error has a code you
-can look up in [TROUBLESHOOTING.md](TROUBLESHOOTING.md). To report a bug, paste the output
-of `dexraflow report-bug` into an issue; it holds no keys and no lead data.
+From `.env.example`. Secrets live only in `.env`, never in rules.yaml.
+
+| Setting | What it does | Optional |
+|---|---|---|
+| `HUBSPOT_ACCESS_TOKEN` | Your HubSpot key. | Needed for HubSpot |
+| `HUBSPOT_PORTAL_ID` | Your HubSpot account id. | Needed for HubSpot |
+| `ALLOWED_WRITE_PORTALS` | Account ids Dexraflow may write to, comma separated. Empty: no write can happen. | Yes |
+| `HUBSPOT_APP_DOMAIN` | Your HubSpot app domain, for record links (default `app.hubspot.com`). | Yes |
+| `SLACK_WEBHOOK_URL` | A Slack incoming webhook. Without it, messages are printed in the terminal. | Yes |
+| `LEAD_WEBHOOK_SECRET` | The shared secret of the inbound webhook; the endpoint is off while it is empty. | Yes |
+| `WEBHOOK_PORT` | The inbound webhook's port (default 8010). | Yes |
+| `ANTHROPIC_API_KEY` | Your AI provider key, for `dexraflow ask` only. | Yes |
+| `DEXRAFLOW_AI_MODEL` | The model `ask` uses (default `claude-opus-5-5`). | Yes |
+| `DEXRAFLOW_RULES` | Where rules.yaml is (default `./rules.yaml`). | Yes |
+| `DEXRAFLOW_DB` | Where the local history is (default `./dexraflow.db`). | Yes |
+| `DEXRAFLOW_LOG` | The local log file (default `./dexraflow.log`); `off` for none. Secrets are masked in it. | Yes |
+| `DEXRAFLOW_AI_TIMEOUT` | Seconds one AI call may take (default 120). | Yes |
+| `DEXRAFLOW_LOCK_STALE_MINUTES` | Minutes after which a lock left by a killed run is taken over (default 120). | Yes |
+| `GENERIC_WEBHOOK_URL`, `GENERIC_WEBHOOK_API_TOKEN` | The `generic_webhook` source (experimental). | Yes |
+
+Also read when set: `DEXRAFLOW_CRM` and `DEXRAFLOW_NOTIFIER` (pick a connector by name),
+`DEXRAFLOW_DEBUG` (the same as `--debug`) and `NO_COLOR` (no colour).
 
 </details>
 
-## Hosted version
+<details>
+<summary><b>rules.yaml keys and defaults</b></summary>
 
-A hosted version is planned. Contact us for early access at dexraflow.com.
+Every key is optional; a missing key takes its default. A mistake is reported with its line
+and field.
 
-## Contributing and licence
+| Key | Default | What it does |
+|---|---|---|
+| `timezone` | `UTC` | Your team's time zone (IANA name); weekends and business hours are judged in it. |
+| `lookback_days` | 7 | How far back a run follows demo requests. |
+| `form_to_contact_minutes` | 15 | A form fill with no contact after this is stuck. |
+| `grace_minutes_no_owner` | 30 | A contact with no owner after this is stuck. |
+| `reply_window_minutes` | 60 | No logged reply after this: remind the owner. |
+| `escalate_after_minutes` | 120 | Still no logged reply after this: tell the manager. |
+| `rotation_owner_ids` | `[]` | Reps who take new leads in turn. |
+| `fallback_owner_id` | `null` | Used when the rotation is empty. |
+| `weekend_owner_id` | `null` | Gets leads that arrive on Saturday or Sunday. |
+| `after_hours_owner_id` | `null` | Gets leads that arrive outside business hours. |
+| `business_hours_start` | 9 | Hour business hours start. |
+| `business_hours_end` | 18 | Hour business hours end. |
+| `manager_slack_mention` | `""` | Who escalations mention, for example `<@U0123ABCD>`. |
+| `sources` | `[hubspot_forms, webhook]` | Where demo requests come from. |
+| `hubspot_form_ids` | `[]` | The HubSpot forms that are demo requests. |
+| `audit.internal_domains` | `[]` | Your own domains, left out of the audit. |
+| `audit.exclude_emails` | `[]` | Single test addresses, left out of the audit. |
+| `audit.late_owner_hours` | 24 | An owner assigned later than this counts as late in the audit. |
+| `actions.create_contact`, `actions.assign_owner`, `actions.remind_owner`, `actions.escalate` | `off` | Each action's mode: `off`, `suggest` or `auto`. |
 
-A new CRM connector, a new form source or a new check is one new file. To connect a tool
-of your own, with or without a coding agent, follow [CONNECTORS.md](CONNECTORS.md). For
-everything else start with [CONTRIBUTING.md](CONTRIBUTING.md), and report security problems
-as described in [SECURITY.md](SECURITY.md).
+</details>
+
+<details>
+<summary><b>The audit's coverage and limits</b></summary>
+
+Every audit report ends with its coverage: the period, the forms and sources included, how
+many repeat submissions were collapsed, and how many internal or test addresses were left out.
+Then what the audit cannot see, printed as:
+
+- Submissions HubSpot blocked as spam. They are not available through the API, and HubSpot
+  deletes them after 90 days. (Shown when HubSpot forms are connected; the connector supplies
+  this line.)
+- Replies made outside the CRM and never logged. They look like no reply.
+- Leads from forms or tools that are not connected. They are not counted.
+
+And, when they apply: that some replies or deals could not be read because the key lacks a
+scope, that the connected CRM cannot read deals, and that a tool does not expose one side of a
+promise, so that promise was not checked.
+
+</details>
+
+<details>
+<summary><b>Safety</b></summary>
+
+- **Read-only by default.** Every action starts off; `run` only reports until you turn a rule
+  on. `doctor` and `audit` never change anything in your tools.
+- **Every write is behind a rule and the allowlist.** A write needs its rule on and the account
+  id in `ALLOWED_WRITE_PORTALS`, and the key must belong to that account.
+- **Undo.** Owner changes can be undone with `dexraflow undo <id>`, rule changes with
+  `dexraflow suggest undo` or `dexraflow ask undo`.
+- **Nothing twice.** One action per demo request and check, ever; a failed action records what
+  was and was not done.
+- **No lead or contact data to any AI model.** Only `ask` calls a model, and it sends rules,
+  the schema, reps' display names and scorecard totals.
+- **No telemetry.** Nothing is sent anywhere except the calls you configure: HubSpot, your Slack
+  webhook, and the AI provider when you use `ask`.
+- **Secrets only in .env.** They are masked in errors, in `--debug` output and in the log file.
+
+</details>
+
+## Building on Dexraflow
+
+### Adding a connector
+
+A connector is one file that lets Dexraflow talk to one tool: a CRM, a lead source or a
+notifier. A coding agent can do this by following [AGENTS.md](AGENTS.md); the full guide is
+[CONNECTORS.md](CONNECTORS.md).
+
+1. Scaffold it in a clone: `dexraflow connector new <name> --type crm|source|notifier`.
+2. Before any code, write what the tool promises to do in plain words in
+   `docs/connectors/<name>.md`, from the vendor's current documentation, with links and the
+   date. Reuse a promise type where one fits ([docs/promises.md](docs/promises.md)).
+3. Implement the reads first.
+4. Implement writes last, through the write guard, off by default.
+5. Fill the fixtures with made-up data, including a case where the promise is kept and one
+   where it is broken.
+6. Run `dexraflow connector check <name>` until every line passes.
+7. The status stays experimental until a person confirms the connector on a sandbox account.
+
+### Consultants and agencies
+
+The code is MIT licensed: you may install it for clients and change it for them. Help with
+setting it up, or with running an audit, can be requested through
+[dexraflow.com](https://www.dexraflow.com).
+
+### Contributing
+
+Start with [CONTRIBUTING.md](CONTRIBUTING.md). Commit messages follow Conventional Commits.
+To run the tests, install the extras first:
+
+```bash
+pip install -e ".[ai,dev]"
+pytest
+```
+
+To report a bug, paste the output of `dexraflow report-bug` into an issue; it holds no keys,
+account ids or lead data. Report security problems as described in [SECURITY.md](SECURITY.md).
 
 Released under the [MIT licence](LICENSE).
+
+## FAQ
+
+<details>
+<summary><b>Will it write to my CRM?</b></summary>
+
+Only when you switch an action's rule on in rules.yaml and add your account id to
+`ALLOWED_WRITE_PORTALS`. Until then it only reports. In `suggest` mode it waits for your
+approval of each action.
+
+</details>
+
+<details>
+<summary><b>Does my data go to an AI model?</b></summary>
+
+No lead or contact data ever does. Only `dexraflow ask` calls a model, with your own key, and it
+sends your request, the rules, the schema, your reps' display names and scorecard totals.
+Everything else works without AI.
+
+</details>
+
+<details>
+<summary><b>What does it cost to run?</b></summary>
+
+The code is free under the MIT licence. It runs on your own machine, so the costs are your
+machine, the HubSpot API calls it makes within your HubSpot plan's limits, and, only if you use
+`dexraflow ask`, what your AI provider charges for those requests.
+
+</details>
+
+<details>
+<summary><b>My tool is not supported. What now?</b></summary>
+
+Any tool that can send a web request can send leads to the inbound webhook
+(`python -m dexraflow.webhook`). For anything else, build a connector with the steps under
+[Adding a connector](#adding-a-connector), with or without a coding agent.
+
+</details>
+
+<details>
+<summary><b>How do I undo a change?</b></summary>
+
+`dexraflow undo <id>` puts back the previous owner after an assignment or an escalation.
+`dexraflow suggest undo` and `dexraflow ask undo` revert a rule change. A created contact or
+task is not undone; remove it in HubSpot if you need to.
+
+</details>
+
+<details>
+<summary><b>What can the audit not see?</b></summary>
+
+Form fills HubSpot filed as spam, replies made outside the CRM and never logged, and leads from
+forms or tools that are not connected. Every report says so in its coverage.
+
+</details>

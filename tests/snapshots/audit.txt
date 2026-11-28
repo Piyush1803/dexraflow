@@ -9,8 +9,11 @@ Reading submissions from 1 form, 26 Aug 2026 to 24 Nov 2026.
 38 submissions, 37 people, 1 internal or test address left out, 36 real requests.
 
   Real people   ############################     36  100%
+
   In the CRM    ##########################       33   92%
+
   Got an owner  #######################          30   83%
+
   Got a reply   ####################             26   72%
 
 ----------------------------------------

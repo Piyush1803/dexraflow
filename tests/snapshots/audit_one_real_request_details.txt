@@ -2,8 +2,11 @@
 6 submissions, 5 people, 4 internal or test addresses left out, 1 real request.
 
   Real people   ############################      1  100%
+
   In the CRM                                      0    0%
+
   Got an owner                                    0    0%
+
   Got a reply                                     0    0%
 
 ----------------------------------------

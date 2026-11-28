@@ -68,7 +68,8 @@ def funnel_lines(result: dict) -> list[str]:
     t = result["totals"]
     rows = [("Real people", t["people"]), ("In the CRM", t["reached_crm"]), ("Got an owner", t["got_owner"]),
             ("Got a reply", t["got_reply"])]
-    return [f"  {label:<13} {ui.bar(n, t['people'])}  {n:>5}  {_pct(n, t['people']):>4}" for label, n in rows]
+    lines = [f"  {label:<13} {ui.bar(n, t['people'])}  {n:>5}  {_pct(n, t['people']):>4}" for label, n in rows]
+    return [line for row in lines for line in ("", row)][1:]     # a blank line between rows, so full bars never merge
 
 
 def waiting(record: dict, until) -> str:
