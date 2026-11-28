@@ -314,7 +314,8 @@ Then:
    if you want one, a Slack webhook, and writes `.env` readable only by you. Then it asks who
    should get new demo requests, from your HubSpot owners (it writes them to rules.yaml only
    after asking), and runs the setup check. It never switches writes on.
-2. **See it work on made-up data:** `dexraflow demo --short`.
+2. **See it work on made-up data:** `dexraflow demo --short`. In a terminal it unfolds step by step, as if
+   it were working live; add `--no-delay` (or set `DEXRAFLOW_NO_DELAY=1`) to print it all at once.
 3. **Look back at what was lost:** list your demo form's id under `hubspot_form_ids` and your
    own domains under `audit.internal_domains` in rules.yaml (a clone has one; elsewhere,
    `dexraflow rules init` writes it), then run `dexraflow audit`.

@@ -1,7 +1,8 @@
 """The `dexraflow` command.
 
   dexraflow                      the home screen: a menu of the commands below (the setup wizard on first run)
-  dexraflow demo [--short]       the whole flow on built-in made-up data (no accounts, no keys)
+  dexraflow demo [--short]       the whole flow on built-in made-up data (no accounts, no keys); in a
+                                 terminal it unfolds step by step, --no-delay prints it at once
   dexraflow doctor [--send-test] check the setup: settings, keys, scopes, Slack, storage, clock
   dexraflow run [--dry-run]      follow demo requests and act on the stuck ones
   dexraflow apply <id>           do a suggested (or blocked) action
@@ -496,6 +497,8 @@ def _parser() -> argparse.ArgumentParser:
 
     demo = add("demo", "run the whole flow on built-in made-up data")
     demo.add_argument("--short", action="store_true", help="only the first three steps: report, act, approve and undo")
+    demo.add_argument("--no-delay", action="store_true",
+                      help="print everything at once instead of step by step (also DEXRAFLOW_NO_DELAY=1)")
     d = add("doctor", "check the setup; read-only")
     d.add_argument("--send-test", action="store_true", help="post one test message to Slack")
     r = add("run", "follow demo requests and act on the stuck ones")
@@ -545,8 +548,8 @@ def _plain_output() -> None:
 
 def _dispatch(a: argparse.Namespace) -> int:
     if a.command == "demo":
-        from .demo import run_demo, terminal_width
-        return run_demo(short=a.short, width=terminal_width())
+        from .demo import run_demo, should_pace, terminal_width
+        return run_demo(short=a.short, width=terminal_width(), pace=should_pace(a.no_delay))
     if a.command == "doctor":
         from . import doctor
         code = doctor.run(send_test=a.send_test)
