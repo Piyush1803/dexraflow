@@ -93,6 +93,4 @@ alarmist: no exclamation marks, no "CRITICAL".
 
 ## The licence and the name
 
-<!-- TODO(team): confirm the exact wording of the sentence about the name and logo. -->
-The code is MIT licensed. The Dexraflow name and logo are not covered by that licence: you may use them
-to refer to this project, but not to suggest that a fork is the official one.
+The Dexraflow code is open source under the MIT licence. The licence covers the code, not the name or logo. Please don't use the Dexraflow name or logo in a way that suggests your project or product is the official one. Forks and projects built on Dexraflow can say so plainly, for example "built on Dexraflow".
