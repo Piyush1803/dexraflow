@@ -1,12 +1,27 @@
-<p align="center"><img src="docs/assets/banner-light.png" alt="Dexraflow"></p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.png">
+  <img src="docs/assets/banner-light.png" width="800" alt="Dexraflow. Catch and fix the demo requests nobody answered.">
+</picture>
 
-<p align="center"><b>Catch and fix the demo requests nobody answered. Then improve your setup by asking in plain words.</b></p>
+**Catch and fix the demo requests nobody answered. Then improve your setup by asking in plain words.**
 
-<p align="center">
-  <a href=".github/workflows/ci.yml"><img src="https://github.com/dexraflow/dexraflow/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-blue" alt="MIT licence"></a>
-  <img src="https://img.shields.io/badge/python-3.10%20to%203.12-blue" alt="Python 3.10 to 3.12">
-</p>
+<a href=".github/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/dexraflow/dexraflow/ci.yml?branch=main&style=flat-square&label=CI&labelColor=0f1a1f&color=0b6e69" alt="CI"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-0b6e69?style=flat-square&labelColor=0f1a1f" alt="MIT licence"></a>
+<img src="https://img.shields.io/badge/python-3.10%20to%203.12-0b6e69?style=flat-square&labelColor=0f1a1f" alt="Python 3.10 to 3.12">
+
+**A lead comes in.** Someone fills in your demo form, or another tool sends the request by webhook.
+
+**It breaks silently.** It never becomes a contact, never gets an owner, or never gets a reply.
+
+**Dexraflow catches it.** It follows every request against your rules, reports the stuck ones, and fixes them once you switch a rule on.
+
+Nothing errored. Nobody noticed.
+
+**What it is:** a command-line tool that follows each demo request from the form to the first
+logged reply, and fixes or reports the ones that got stuck.<br>
+**Who it is for:** teams that take demo requests through HubSpot forms, or through any tool that
+can send a webhook, and reply from HubSpot.<br>
+**Status:** developer preview, version 0.3.0. It runs on your own machine.
 
 <!-- TODO(team): record docs/assets/demo.gif from `dexraflow demo --short --mask` (scripts/record-demo.sh), then uncomment:
 <p align="center"><img src="docs/assets/demo.gif" alt="The short demo"></p>
@@ -15,12 +30,6 @@
 The short demo runs on made-up data: five demo requests come in and four are stuck, Dexraflow
 reports what it would do, then fixes them once the rules are on, and one change is approved
 and one undone.
-
-**What it is:** a command-line tool that follows each demo request from the form to the first
-logged reply, and fixes or reports the ones that got stuck.<br>
-**Who it is for:** teams that take demo requests through HubSpot forms, or through any tool that
-can send a webhook, and reply from HubSpot.<br>
-**Status:** developer preview, version 0.3.0. It runs on your own machine.
 
 ## Contents
 
