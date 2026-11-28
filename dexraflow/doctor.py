@@ -427,6 +427,26 @@ def check_rotation(f: Facts, http: Any, network: bool) -> None:
         _line(f, PASS, "Rotation", f"{ui.plural(len(rotation), 'rep')} {'takes' if len(rotation) == 1 else 'take'} new demo requests in turn.")
 
 
+def check_slack_mentions(f: Facts) -> None:
+    """With Slack set up, say which reps in the rotation Slack cannot tag (no slack_user_ids
+    entry). Only ever a warning: their messages still go out, with the name instead."""
+    rules = f.rules or {}
+    rotation = [str(x) for x in rules.get("rotation_owner_ids") or []]
+    if not os.environ.get("SLACK_WEBHOOK_URL") or not rotation:
+        return
+    mapped = rules.get("slack_user_ids") or {}
+    missing = [o for o in rotation if o not in mapped]
+    if not missing:
+        _line(f, PASS, "Slack mentions", f"every rep in rotation_owner_ids is tagged in Slack messages about them.")
+        return
+    _line(f, WARN, "Slack mentions", f"{ui.plural(len(missing), 'rep')} in rotation_owner_ids "
+          f"{'has' if len(missing) == 1 else 'have'} no Slack user id ({', '.join(missing)}), so messages about "
+          f"{'that rep' if len(missing) == 1 else 'them'} use the name without tagging.",
+          cause="slack_user_ids in rules.yaml has no entry for them.",
+          fix='Run `dexraflow owners pick` and add their Slack user ids, or add lines such as  "101": U0123ABCD  '
+              "under slack_user_ids in rules.yaml (in Slack: the person's profile, More, Copy member ID).")
+
+
 # ---------------------------------------------------------------- running them
 def examine(*, http: Any = None, send_test: bool = False, ai_probe: Callable[[str], None] | None = probe_ai,
             network: bool = True) -> Facts:
@@ -443,6 +463,7 @@ def examine(*, http: Any = None, send_test: bool = False, ai_probe: Callable[[st
     check_ai(f, ai_probe if network else None)
     check_clock(f, date)
     check_rotation(f, http, network)
+    check_slack_mentions(f)
     return f
 
 

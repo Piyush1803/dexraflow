@@ -8,6 +8,12 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- Slack messages tag the rep they are about (an owner assigned, a reminder sent, a lead
+  reassigned by an escalation) when the optional `slack_user_ids` in rules.yaml maps the
+  HubSpot owner id to a Slack user id; without a mapping they name the rep as before.
+  `dexraflow owners` shows the mapped ids, `dexraflow owners pick` offers to add them one rep
+  at a time, and `dexraflow doctor` warns about reps in the rotation Slack cannot tag. Slack
+  user ids are never sent to an AI model.
 - `dexraflow owners` lists the CRM's owners with name, ID and whether they are active (never
   their emails), and `dexraflow owners pick` (also `/owners pick`) lets you tick the reps who
   get new demo requests and writes them to `rotation_owner_ids` after showing the change and

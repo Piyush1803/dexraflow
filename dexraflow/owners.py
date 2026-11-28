@@ -70,16 +70,19 @@ def read(crm: Any) -> list[Owner]:
     return sorted(owners, key=lambda o: (not o.active, o.name.lower(), o.id))
 
 
-def table(owners: list[Owner], rotation: list[str]) -> list[str]:
-    """Name, id, whether active, and whether in the rotation. Plain text works without colour."""
+def table(owners: list[Owner], rotation: list[str], slack: dict[str, str] | None = None) -> list[str]:
+    """Name, id, whether active, whether in the rotation, and, once slack_user_ids maps anyone,
+    each owner's Slack user id. Plain text works without colour."""
     if not owners:
         return ["  HubSpot has no owners yet. Add users in HubSpot, then run this again."]
+    slack = slack or {}
     wide = max(12, *(len(o.name) for o in owners))
     idw = max(4, *(len(o.id) for o in owners))
-    lines = [f"  {'Name':<{wide}}  {'ID':<{idw}}  {'Status':<12}  In the rotation"]
+    lines = [f"  {'Name':<{wide}}  {'ID':<{idw}}  {'Status':<12}  {'In the rotation':<15}" + ("  Slack" if slack else "")]
     for o in owners:
         status = ui.paint(f"{'active':<12}", ui.GOOD) if o.active else ui.paint(f"{'deactivated':<12}", ui.WARN)
-        lines.append(f"  {o.name:<{wide}}  {o.id:<{idw}}  {status}  {'yes' if o.id in rotation else 'no'}".rstrip())
+        row = f"  {o.name:<{wide}}  {o.id:<{idw}}  {status}  {'yes' if o.id in rotation else 'no':<15}"
+        lines.append((row + (f"  {slack.get(o.id, '-')}" if slack else "")).rstrip())
     return lines
 
 
@@ -220,6 +223,51 @@ def write_rotation(path: Path, ids: list[str], *, ask: Ask = input, out: Out = p
     return True
 
 
+def offer_slack_ids(path: Path, ids: list[str], *, ask: Ask = input, out: Out = print,
+                    names: dict[str, str] | None = None) -> bool:
+    """After the reps are chosen: offer to add their Slack user ids, one rep at a time, each
+    skippable, so Slack messages about them tag them. Shows the change and asks before
+    writing; only the slack_user_ids lines change. True when written."""
+    import yaml
+    from . import rulesfile
+    from .rules_check import SLACK_USER_ID
+    from .util import read_text
+    names = names or {}
+    if not ids or not path.exists():
+        return False
+    data = rulesfile.normalise(yaml.safe_load(read_text(path)) or {})
+    current = {str(k): str(v) for k, v in (data.get("slack_user_ids") or {}).items()}
+    if not _yes(ask("Add Slack user ids so Slack messages tag these reps? Each one can be skipped. [y/N] ")):
+        out("Skipped. Messages about a rep use their name without tagging; `dexraflow owners pick` asks again.")
+        return False
+    out("A Slack user id is in the person's Slack profile: More, Copy member ID. It looks like U0123ABCD.")
+    new = dict(current)
+    for oid in ids:
+        now = f" (now {current[oid]})" if oid in current else ""
+        while True:
+            typed = ask(f"Slack user id for {names.get(oid, 'owner ' + oid)} ({oid}){now} (Enter to skip): ").strip().upper()
+            if not typed:
+                break
+            if SLACK_USER_ID.fullmatch(typed):
+                new[oid] = typed
+                break
+            out("  That is not a Slack user id: it starts with U or W followed by capital letters and digits, "
+                "such as U0123ABCD. Press Enter to skip this rep.")
+    if new == current:
+        out("No Slack user ids were added. Nothing was changed.")
+        return False
+    old = read_text(path)
+    change = [{"path": "slack_user_ids", "to": new}]
+    out(rulesfile.diff(old, rulesfile.render(old, rulesfile.with_from(data, change)), path.name))
+    if not _yes(ask(f"Write this change to {path.name}? [y/N] ")):
+        out("Nothing was written.")
+        return False
+    entry = rulesfile.apply(path, change, by="owners", summary="Slack user ids for messages about reps")
+    out(ui.verdict(f"Saved: Slack messages tag {ui.plural(len(new), 'rep')} by their Slack user id. (change {entry['id']}; "
+                   "`dexraflow suggest undo` puts it back)", ui.GOOD))
+    return True
+
+
 def _yes(answer: str) -> bool:
     return answer.strip().lower() in ("y", "yes")
 
@@ -242,5 +290,7 @@ def pick_and_write(crm: Any, path: Path, *, ask: Ask = input, out: Out = print) 
     if picked is None:
         out("Stopped. Nothing was written.")
         return 1
-    write_rotation(path, picked, ask=ask, out=out, names={o.id: o.name for o in owners})
+    names = {o.id: o.name for o in owners}
+    if write_rotation(path, picked, ask=ask, out=out, names=names):
+        offer_slack_ids(path, picked, ask=ask, out=out, names=names)
     return 0

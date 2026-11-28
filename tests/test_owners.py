@@ -149,7 +149,7 @@ def test_the_wizard_step_writes_the_chosen_ids_and_keeps_every_other_line(monkey
     path.write_text(RULES, encoding="utf-8")
     crm, _ = hubspot(ACTIVE, GONE)
     out = []
-    setup_wizard.pick_owners(answers("1,2", "y"), out.append, crm=crm)    # listed by name: 1 Jo, 2 Riley, 3 Sam
+    setup_wizard.pick_owners(answers("1,2", "y", "n"), out.append, crm=crm)    # listed by name: 1 Jo, 2 Riley, 3 Sam
     text = path.read_text(encoding="utf-8")
     assert text == RULES.replace("rotation_owner_ids: []            # reps who take new leads in turn\n",
                                  'rotation_owner_ids:\n  - "103"\n  - "101"\n')
@@ -177,7 +177,7 @@ def test_no_rules_file_is_created_without_a_yes(monkeypatch, tmp_path):
     out = []
     owners.pick_and_write(crm, tmp_path / "rules.yaml", ask=answers("1", ""), out=out.append)
     assert not (tmp_path / "rules.yaml").exists()
-    owners.pick_and_write(crm, tmp_path / "rules.yaml", ask=answers("1", "yes"), out=out.append)
+    owners.pick_and_write(crm, tmp_path / "rules.yaml", ask=answers("1", "yes", ""), out=out.append)
     assert 'rotation_owner_ids:\n  - "103"\n' in (tmp_path / "rules.yaml").read_text(encoding="utf-8")
 
 

@@ -6,6 +6,7 @@ it. `load_rules` in config.py refuses a file that has any. Plain code: no networ
 from __future__ import annotations
 
 import difflib
+import re
 from dataclasses import dataclass
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -17,8 +18,9 @@ MINUTES = {"form_to_contact_minutes": 240, "grace_minutes_no_owner": 1440, "repl
            "escalate_after_minutes": 2880}
 OWNER_FIELDS = ("fallback_owner_id", "weekend_owner_id", "after_hours_owner_id")
 FIELDS = ("timezone", "lookback_days", *MINUTES, *OWNER_FIELDS, "rotation_owner_ids", "business_hours_start",
-          "business_hours_end", "manager_slack_mention", "sources", "hubspot_form_ids", "audit", "actions")
+          "business_hours_end", "manager_slack_mention", "slack_user_ids", "sources", "hubspot_form_ids", "audit", "actions")
 AUDIT_FIELDS = ("internal_domains", "exclude_emails", "late_owner_hours")
+SLACK_USER_ID = re.compile(r"[UW][A-Z0-9]+")         # a Slack member id, such as U0123ABCD
 
 
 @dataclass
@@ -44,7 +46,7 @@ def _lines(text: str) -> dict[str, int]:
         return out
     for key, value in root.value:
         out[str(key.value)] = key.start_mark.line + 1
-        if key.value in ("actions", "audit") and isinstance(value, yaml.MappingNode):
+        if key.value in ("actions", "audit", "slack_user_ids") and isinstance(value, yaml.MappingNode):
             for k, _ in value.value:
                 out[f"{key.value}.{k.value}"] = k.start_mark.line + 1
     return out
@@ -115,6 +117,17 @@ def problems(text: str, actions: list[str] | None = None, sources: list[str] | N
                     bad(field, f"`{name}` is not a lead source.{_did_you_mean(name, sources)} Available: {', '.join(sorted(sources))}")
     if "manager_slack_mention" in data and data["manager_slack_mention"] is not None and not isinstance(data["manager_slack_mention"], str):
         bad("manager_slack_mention", 'must be text, for example "<@U0123ABCD>"')
+    ids = data.get("slack_user_ids")
+    if ids is not None and not isinstance(ids, dict):
+        bad("slack_user_ids", 'must be owner ids with a Slack user id each, indented under `slack_user_ids:`, '
+                              'for example  "101": U0123ABCD')
+    for owner, uid in (ids or {}).items() if isinstance(ids, dict) else []:
+        if isinstance(owner, (bool, list, dict)) or owner is None:
+            bad("slack_user_ids", f"{owner!r} is not an owner id from your CRM")
+        elif not isinstance(uid, str) or not SLACK_USER_ID.fullmatch(uid.strip()):
+            bad(f"slack_user_ids.{owner}", f"{uid!r} is not a Slack user id. It starts with U or W followed by capital "
+                                           "letters and digits, such as U0123ABCD (in Slack: the person's profile, "
+                                           "More, Copy member ID)")
     au = data.get("audit")
     if au is not None and not isinstance(au, dict):
         bad("audit", "must be a list of settings indented under `audit:`")
