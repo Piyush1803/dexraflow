@@ -102,10 +102,29 @@ def test_the_menu_runs_commands_by_number_or_name_and_comes_back(monkeypatch):
     assert ran == [["run", "--dry-run"], ["scorecard", "--days", "28"], ["ask", "remind reps after 30 minutes"],
                    ["run", "--dry-run"]]                               # the menu's run is always a dry run
     text = "\n".join(out)
-    assert text.count("Type a number or a command name.") == 1 + len(ran)          # back to the menu after each command
+    assert text.count("Type a number or a command name, or ? for help.") == 1 + len(ran)   # back to the menu after each command
     assert "'bogus' is not a choice." in text and "'10' is not a choice." in text
     assert "a real run is `dexraflow run`" in text and "Bye." in text
     assert "$ dexraflow run --dry-run" in text
+
+
+@pytest.mark.parametrize("key", ["?", "/help", "help", " HELP "])
+def test_every_help_key_shows_the_same_help(key):
+    out = []
+    answers_ = iter([key, "/quit"])
+    home.menu(run=lambda a: pytest.fail("help ran a command"), ask=lambda p="": next(answers_), out=out.append, status=lambda: "s")
+    assert home.help_lines()[0] in out and "is not a choice" not in "\n".join(out)
+
+
+def test_the_banner_and_the_menu_give_the_same_hint():
+    from dexraflow import banner
+    assert home.screen("s")[-1] == banner.HINT == "Type a number or a command name, or ? for help."
+    assert banner.lines("s", columns=100, mode="none")[-1].strip() == banner.HINT
+    assert banner.lines("s", columns=60, mode="none")[-1] == banner.HINT
+    out = []
+    answers_ = iter(["nope", "/quit"])
+    home.menu(run=lambda a: 0, ask=lambda p="": next(answers_), out=out.append, status=lambda: "s")
+    assert any(l.endswith("a command name, or ? for help.") and "not a choice" in l for l in out)
 
 
 def test_choices_and_the_screen():

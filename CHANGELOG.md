@@ -30,6 +30,8 @@ All notable changes to this project are recorded here. The format follows
 - The home menu says the scorecard covers "the last 7 days" in those words.
 - `suggest`, `ask` and `doctor` say the same thing when there is no rules file: create one
   with `dexraflow rules init`, or copy rules.yaml from the repository.
+- The home screen takes `?`, `help` and `/help` alike, and the banner and the menu end with
+  the same hint: "Type a number or a command name, or ? for help."
 
 ## [0.2.0] - 2026-11-28
 

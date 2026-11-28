@@ -38,7 +38,7 @@ MUTED = (0x95, 0xA7, 0xA3)                             # dx.night-ink-muted
 
 TAGLINE = "Catches and fixes silent leaks in your GTM stack."
 SUBTITLE = "Command-line interface"
-HINT = "Type a number, or ? for help."
+HINT = "Type a number or a command name, or ? for help."     # the home screen says the same
 WIDE, MEDIUM = 100, 80                                 # the smallest width of each layout
 LOGO_WIDE, LOGO_MEDIUM = 20, 14                        # the mark's width in columns; it is half as many rows
 

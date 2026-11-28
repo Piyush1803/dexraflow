@@ -10,4 +10,4 @@
   Catches and fixes silent leaks in your GTM stack.
 
   HubSpot connected | writes off | Slack not set
-  Type a number, or ? for help.
+  Type a number or a command name, or ? for help.

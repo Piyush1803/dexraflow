@@ -2,7 +2,7 @@
 
 With no .env in the folder it starts the setup wizard first. Then it shows the name and
 version, one status line, and a numbered menu. Pick an entry by its number or its name;
-`/help` explains, `/quit` leaves. After a command finishes, the menu comes back.
+`?`, `help` or `/help` explains, `/quit` leaves. After a command finishes, the menu comes back.
 
 Every entry runs an ordinary command, the same as typing it in the shell, with the same
 flags and the same exit codes. A real run (one that may change the CRM) is not in the
@@ -35,6 +35,7 @@ MENU: list[tuple[str, str, str, list[str]]] = [        # (name, description, lab
     ("quit", "Leave", "", []),
 ]
 QUIT = {"quit", "/quit", "q", "exit", "/exit"}
+HELP = {"?", "help", "/help"}                          # all three do the same
 
 
 # ---------------------------------------------------------------- status
@@ -85,7 +86,7 @@ def menu_items() -> list[str]:
 
 def screen(status: str) -> list[str]:
     title = ui.paint("Dexraflow", ui.INFO, bold=True) + " " + ui.dim(__version__) if ui.colour_on() else f"Dexraflow {__version__}"
-    return [title, status, ""] + menu_items() + ["", "Type a number or a command name. /help for help, /quit to leave."]
+    return [title, status, ""] + menu_items() + ["", banner.HINT]
 
 
 def home_screen(status: str, columns: int | None = None) -> list[str]:
@@ -151,14 +152,14 @@ def menu(*, run: Runner, ask: Ask = input, out: Out = print, status: Callable[[]
         except (EOFError, KeyboardInterrupt):
             out("")
             return 0
-        if typed.strip().lower() in ("/help", "help", "?"):
+        if typed.strip().lower() in HELP:
             for line in help_lines():
                 out(line)
             continue
         args = choose(typed)
         if args is None:
             if typed.strip():
-                out(f"'{typed.strip()}' is not a choice. Type a number from 1 to {len(MENU)}, a command name, or /help.")
+                out(f"'{typed.strip()}' is not a choice. Type a number from 1 to {len(MENU)}, a command name, or ? for help.")
             continue
         if not args:
             out("Bye.")
