@@ -28,7 +28,8 @@ def coverage(result: dict) -> list[str]:
     forms, sources = _of_kind(result, "form"), _of_kind(result, "source")
     repeats = result["totals"]["repeats"]
     lines = [f"Period: {result['since']:%d %b %Y} to {result['until']:%d %b %Y} ({result['days']} days).",
-             "Forms included: " + (", ".join(forms) if forms else "none")]
+             "Forms included: " + (", ".join(forms) if forms else "none"),
+             *(f"  {note}" for note in result.get("form_notes") or [])]
     if sources:
         lines.append("Sources included: " + ", ".join(sources))
     lines += [f"Each person is counted once, from their first request in the period. "

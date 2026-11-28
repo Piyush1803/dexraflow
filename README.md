@@ -242,7 +242,8 @@ dexraflow audit --days 90
 The audit reads up to a year of demo requests (90 days by default) and shows how many
 reached the CRM, got an owner and got a reply, and how many leaked at each step. For every
 leaked request it checks what happened next: it later became a deal, it was contacted
-another way, or nothing happened. Only the last group is counted as likely lost.
+another way, or nothing happened. Only the last group is counted as likely lost. Each form
+is shown by its name in HubSpot.
 
 - **It is strictly read-only.** It never creates, changes or sends anything in your CRM or
   in Slack, whatever your write settings are. Nothing leaves your machine and no AI model is

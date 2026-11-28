@@ -47,8 +47,10 @@ class LeadSource(Connector, ABC):
         """The pieces this source reads separately, e.g. one per form. Default: one piece."""
         return [self.name]
 
-    def part_label(self, part: str) -> str:
-        """How one piece is named in reports, e.g. the form's name."""
+    def part_label(self, part: str, ctx: Any = None) -> str:
+        """How one piece is named in reports, e.g. the form's name. `ctx` is given when the
+        label may need a read; a source that cannot read a name returns something that
+        identifies the piece, and may list why in a `notes` attribute."""
         return self.name if part == self.name else f"{self.name} {part}"
 
     def fetch_part(self, part: str, since: datetime, until: datetime, ctx: Any) -> list[dict]:

@@ -76,6 +76,9 @@ All notable changes to this project are recorded here. The format follows
   uses singular words for one request, and its header says that nothing is changed in your
   tools and a local history file is kept.
 - On Windows, `colorama` is installed to show colour in older consoles.
+- The look-back audit shows each HubSpot form by its name instead of its id. If a name
+  cannot be read, the id is shown and the report says why. This uses the `forms` scope the
+  audit already needs.
 - The README explains what Dexraflow is for before setup, with diagrams of how it works,
   a table of commands, folding sections and common questions. It no longer says a hosted
   version exists; one is planned.

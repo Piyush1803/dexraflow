@@ -40,7 +40,7 @@ CLASS_WORDS = {
 }
 TRACE_WORDS = {"deal": "later became a deal", "contacted": "contacted another way or late", "lost": "no further activity"}
 READ_METHODS = ("owners", "contacts_created_between", "contact_by_email", "contact_by_id", "contacts_by_emails",
-                "first_reply", "first_replies", "deals_for", "record_url", "form_submissions", "supports", "missing")
+                "first_reply", "first_replies", "deals_for", "record_url", "form_submissions", "form_name", "supports", "missing")
 Progress = Callable[[str], None]
 
 
@@ -139,6 +139,15 @@ def estimate(crm: Any, people: int) -> tuple[int, int]:
     return calls, max(1, math.ceil(calls * 0.5 / 60))
 
 
+def _label(src: Any, part: str, ctx: Any) -> str:
+    """How a source names one of its pieces. A source written before labels could read
+    anything takes no `ctx`."""
+    try:
+        return src.part_label(part, ctx)
+    except TypeError:
+        return src.part_label(part)
+
+
 def collect(crm: CRM, sources: list, storage: Storage, rules: dict, days: int = DEFAULT_DAYS, now: datetime | None = None,
             state_path: Path | None = None, fresh: bool = False, progress: Progress = lambda s: None) -> dict:
     """Read everything the audit needs. Returns {"since", "until", "submissions", "contacts",
@@ -165,7 +174,8 @@ def collect(crm: CRM, sources: list, storage: Storage, rules: dict, days: int = 
     progress(f"Reading submissions from {what}, {since:%d %b %Y} to {until:%d %b %Y}.")
     for n, (src, part) in enumerate(parts, 1):
         kind = getattr(src, "kind", "source")
-        kinds[src.part_label(part)] = kind
+        label = _label(src, part, ctx)                       # a HubSpot form's name, read once
+        kinds[label] = kind
         key = f"subs:{src.name}:{part}"
         got = state.get(key)
         if got is None:
@@ -176,8 +186,8 @@ def collect(crm: CRM, sources: list, storage: Storage, rules: dict, days: int = 
         for s in got:
             kinds.setdefault(s["form"], kind)
         if not got:
-            empty.append(src.part_label(part))
-        progress(f"  {kind} {n} of {len(parts)} ({src.part_label(part)}): {ui.plural(len(got), 'submission')}")
+            empty.append(label)
+        progress(f"  {kind} {n} of {len(parts)} ({label}): {ui.plural(len(got), 'submission')}")
     emails = sorted({s["email"].strip().lower() for s in submissions})
     calls, minutes = estimate(ro, len(emails))
     progress(f"{ui.plural(len(submissions), 'submission')} from {ui.plural(len(emails), 'person', 'people')}. "
@@ -242,6 +252,7 @@ def collect(crm: CRM, sources: list, storage: Storage, rules: dict, days: int = 
     result = {"since": since, "until": until, "days": days, "account_id": str(crm.account_id), "submissions": submissions,
               "contacts": contacts, "owners": owners, "replies": replies, "deals": deals, "limits": limits,
               "forms": sorted({s["form"] for s in submissions} | {f"{label} (no submissions)" for label in empty}),
+              "form_notes": [note for src in sources for note in (getattr(src, "notes", None) or [])],
               "kinds": {**kinds, **{f"{label} (no submissions)": kinds.get(label, "source") for label in empty}},
               "connected": [f"{s.name}:{p}" for s, p in parts], "url": ro.record_url, "state": state}
     return result
@@ -320,7 +331,8 @@ def classify(data: dict, cfg: dict) -> dict:
         return {k: counts(v) for k, v in sorted(groups.items())}
 
     return {"since": data["since"], "until": until, "days": data["days"], "account_id": data["account_id"],
-            "forms": data["forms"], "kinds": data.get("kinds") or {}, "connected": data["connected"], "limits": data["limits"], "settings": cfg,
+            "forms": data["forms"], "form_notes": data.get("form_notes") or [], "kinds": data.get("kinds") or {},
+            "connected": data["connected"], "limits": data["limits"], "settings": cfg,
             "submissions_read": len(data["submissions"]), "excluded": excluded, "totals": counts(records),
             "by_form": group(lambda r: r["form"]), "by_month": group(lambda r: r["submitted_at"].strftime("%Y-%m")),
             "records": records}

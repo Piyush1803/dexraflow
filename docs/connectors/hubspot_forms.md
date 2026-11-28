@@ -9,6 +9,7 @@
 | Read submissions to the forms listed under `hubspot_form_ids` | Yes |
 | Paging through all submissions in the period | Yes |
 | The form's fields, used when a missing contact is created | Yes |
+| The form's name in the look-back audit, read once per form | Yes. If a name cannot be read, the form's id is shown and the report says why. |
 
 It needs the scope `forms` and the HubSpot connector's settings. It only reads.
 
@@ -17,5 +18,6 @@ It needs the scope `forms` and the HubSpot connector's settings. It only reads.
 - Submissions HubSpot filed as spam. HubSpot's API does not return them.
 - Forms that are not listed in `hubspot_form_ids`. With an empty list nothing is read, and
   `dexraflow doctor` says so.
-- The form's display name. Every form shows as "HubSpot form".
+- The form's name in the messages of a run. There every form shows as "HubSpot form". The
+  look-back audit does show each form's name.
 - Any CRM other than HubSpot. With another CRM connected this source returns nothing.

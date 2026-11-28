@@ -352,6 +352,7 @@ class Portal:
 
     def __init__(self, people: int, rate_limit_first: int = 0, deals_scope: bool = True):
         self.headers, self.calls, self.limit, self.deals_scope = {}, [], rate_limit_first, deals_scope
+        self.form_names: dict = {}        # form id -> name, or an HTTP status to answer with; an unknown id is a 404
         self.subs = [{"submittedAt": MS(ago(2 * DAY + i)), "values": [{"name": "email", "value": f"p{i:03d}@example.com"}]}
                      for i in range(people)]
         self.contacts = {f"p{i:03d}@example.com": str(9000 + i) for i in range(people) if i % 10}      # every tenth never arrived
@@ -367,6 +368,11 @@ class Portal:
             page = self.subs[start:start + 50]
             more = {"paging": {"next": {"after": str(start + 50)}}} if start + 50 < len(self.subs) else {}
             return Response(200, {"results": page, **more})
+        if path.startswith("/marketing/v3/forms/"):
+            name = self.form_names.get(path.rsplit("/", 1)[1])
+            if isinstance(name, int):
+                return Response(name, {"category": "MISSING_SCOPES"})
+            return Response(200, {"id": path.rsplit("/", 1)[1], "name": name, "formType": "hubspot", "archived": False}) if name else Response(404)
         if path == "/crm/v3/owners":
             return Response(200, {"results": [{"id": "11", "firstName": "Riley", "lastName": "Example"}]})
         if path == "/crm/v3/objects/contacts/batch/read":
@@ -406,11 +412,12 @@ class Portal:
         return Response(404)
 
 
-def hubspot_audit(portal, tmp_path, **kw):
+def hubspot_audit(portal, tmp_path, forms=("form-1",), **kw):
+    tmp_path.mkdir(parents=True, exist_ok=True)
     crm = HubSpotCRM("token-for-tests", "424242", allowed_writes={"424242"}, session=portal)     # writes are ALLOWED
     from dexraflow.config import load_rules
     from dexraflow.storage import SqliteStorage
-    rules = {**load_rules(tmp_path / "none.yaml"), "hubspot_form_ids": ["form-1"]}
+    rules = {**load_rules(tmp_path / "none.yaml"), "hubspot_form_ids": list(forms)}
     rules["actions"] = {k: "auto" for k in rules["actions"]}
     return audit.run_audit(crm, [HubSpotForms()], SqliteStorage(tmp_path / "h.db"), rules, now=NOW, **kw), crm
 
@@ -442,7 +449,7 @@ def test_hubspot_audit_makes_only_documented_read_requests_even_with_writes_allo
     monkeypatch.setattr("time.sleep", lambda s: None)
     portal = Portal(120)
     hubspot_audit(portal, tmp_path)
-    reads = re.compile(r"^(GET /form-integrations/v1/submissions/forms/[\w-]+|GET /crm/v3/owners|"
+    reads = re.compile(r"^(GET /form-integrations/v1/submissions/forms/[\w-]+|GET /marketing/v3/forms/[\w-]+|GET /crm/v3/owners|"
                        r"POST /crm/v3/objects/(contacts|emails|calls|meetings|deals)/batch/read|"
                        r"POST /crm/v4/associations/contacts/(emails|calls|meetings|deals)/batch/read)$")
     assert portal.calls and all(reads.match(f"{m} {p}") for m, p in portal.calls), sorted({f"{m} {p}" for m, p in portal.calls})
@@ -454,3 +461,49 @@ def test_without_the_deals_scope_the_audit_still_runs_and_says_what_it_cannot_te
     assert r["totals"]["trace"]["deal"] == 0 and not r["limits"]["deals"]
     text = audit_report.render(r)
     assert "crm.objects.deals.read" in text and "cannot tell which lost requests later became a deal" in text
+
+
+def test_the_audit_shows_hubspot_form_names_not_ids(tmp_path, monkeypatch):
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    portal = Portal(12)
+    portal.form_names = {"form-1": "Demo request"}
+    r, _ = hubspot_audit(portal, tmp_path)
+    assert r["forms"] == ["Demo request"] and r["form_notes"] == []
+    assert list(r["by_form"]) == ["Demo request"] and {x["form"] for x in r["records"]} == {"Demo request"}
+    assert [p for _, p in portal.calls].count("/marketing/v3/forms/form-1") == 1          # one read per form, however many pages
+    from dexraflow import audit_report
+    audit_report.write_html(r, tmp_path / "report.html")
+    audit_report.write_csv(r, tmp_path / "followup.csv")
+    text = ("\n".join(audit_report.coverage(r)) + audit_report.render(r) + (tmp_path / "report.html").read_text(encoding="utf-8")
+            + (tmp_path / "followup.csv").read_text(encoding="utf-8"))
+    assert "Forms included: Demo request" in text and "form-1" not in text
+
+
+def test_a_form_whose_name_cannot_be_read_falls_back_to_its_id_and_says_so(tmp_path, monkeypatch):
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    portal = Portal(12)                                                       # HubSpot answers 404 for the form's definition
+    r, _ = hubspot_audit(portal, tmp_path)
+    assert r["forms"] == ["HubSpot form form-1"]
+    assert r["form_notes"] == ["The name of HubSpot form form-1 could not be read (HubSpot does not know this form id), so its id is shown."]
+    from dexraflow import audit_report
+    lines = audit_report.coverage(r)
+    assert lines[1] == "Forms included: HubSpot form form-1" and lines[2] == "  " + r["form_notes"][0]
+    audit_report.write_html(r, tmp_path / "report.html")
+    assert r["form_notes"][0] in (tmp_path / "report.html").read_text(encoding="utf-8")
+    portal = Portal(12)
+    portal.form_names = {"form-1": 403}                                       # the definition needs a scope the key lacks
+    r, _ = hubspot_audit(portal, tmp_path / "b")
+    assert r["forms"] == ["HubSpot form form-1"] and "the key lacks the scope `forms`" in r["form_notes"][0]
+    assert r["totals"]["people"] == 12                                        # the audit itself still ran
+
+
+def test_two_forms_with_the_same_name_keep_their_ids_and_an_empty_form_is_named_too(tmp_path, monkeypatch):
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    portal = Portal(4)
+    portal.form_names = {"form-1": "Contact us", "form-2": "Contact us", "form-3": "Pricing page"}
+    r, _ = hubspot_audit(portal, tmp_path, forms=("form-1", "form-2", "form-3"))
+    assert r["forms"] == ["Contact us (form-1)", "Contact us (form-2)", "Pricing page"]
+    portal = Portal(0)
+    portal.form_names = {"form-1": "Demo request"}
+    r, _ = hubspot_audit(portal, tmp_path / "c")
+    assert r["forms"] == ["Demo request (no submissions)"]

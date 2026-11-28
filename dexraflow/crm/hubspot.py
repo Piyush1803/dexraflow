@@ -289,6 +289,18 @@ class HubSpotCRM(CRM):
     def record_url(self, contact_id: str) -> str | None:
         return f"https://{self._domain}/contacts/{self.account_id}/record/0-1/{contact_id}"
 
+    def form_name(self, form_id: str) -> str | None:
+        """The name a form has in HubSpot, or None when HubSpot does not know the form.
+        One read (GET /marketing/v3/forms/{formId}, scope `forms`, the same scope as reading
+        its submissions). Raises HubSpotError for anything else, such as a missing scope."""
+        try:
+            name = self._call("GET", f"{API}/marketing/v3/forms/{form_id}").get("name")
+        except HubSpotError as e:
+            if e.status == 404:
+                return None
+            raise
+        return str(name).strip() or None if name else None
+
     def form_submissions(self, form_id: str, since: datetime, until: datetime) -> list[dict]:
         """Submissions to one form. Spam-blocked submissions are not returned by HubSpot."""
         out, after = [], None
