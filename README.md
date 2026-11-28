@@ -36,6 +36,7 @@ can send a webhook, and reply from HubSpot.<br>
   - [Promises](#promises)
 - [What works today](#what-works-today)
 - [What is planned](#what-is-planned)
+- [Install and first run](#install-and-first-run)
 
 ## The problem
 
@@ -241,3 +242,43 @@ These are plans, not features. None of them exists in the code today, and there 
 - **A Salesforce connector.**
 - **A hosted version is planned,** for teams that would rather not run it themselves.
 - **More connectors,** each one only once it has been asked for at least twice.
+
+## Install and first run
+
+You need Python 3.10, 3.11 or 3.12.
+
+<!-- TODO(team): check the repository's visibility before launch; the clone command below needs it to be public. -->
+```bash
+git clone https://github.com/dexraflow/dexraflow.git
+cd dexraflow
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e ".[ai,dev]"
+```
+
+On macOS, if `dexraflow` then fails with `ModuleNotFoundError`, the virtual environment is
+probably in a folder that iCloud syncs (Desktop or Documents), and iCloud has hidden files in
+it. Run `chflags -R nohidden .venv` in the project folder, or create the virtual environment
+outside iCloud-synced folders. Anything else: [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
+
+Then:
+
+1. **Connect HubSpot.** Run `dexraflow` in the folder you will work from. With no `.env`
+   there, it asks for your HubSpot access token (hidden as you type), your portal id and,
+   if you want one, a Slack webhook, writes `.env` readable only by you, and runs the setup
+   check. It never switches writes on.
+2. **See it work on made-up data:** `dexraflow demo --short`.
+3. **Look back at what was lost:** list your demo form's id under `hubspot_form_ids` and your
+   own domains under `audit.internal_domains` in rules.yaml (a clone has one; elsewhere,
+   `dexraflow rules init` writes it), then run `dexraflow audit`.
+
+Nothing is written to HubSpot until you switch a rule on in rules.yaml **and** add your
+account id to `ALLOWED_WRITE_PORTALS`. Until then `dexraflow run` only reports.
+
+The HubSpot key needs these scopes (from the code's own checks and calls):
+
+| Use | Scopes |
+|---|---|
+| Reading demo requests, contacts, calls and meetings (needed) | `crm.objects.contacts.read`, `crm.objects.owners.read`, `forms` |
+| Reading logged emails (optional; without it, an email reply can look like no reply) | `sales-email-read` |
+| The audit telling which lost requests later became a deal (optional) | `crm.objects.deals.read` |
+| Writes: create a contact, assign an owner, create a task (only when a rule is on) | `crm.objects.contacts.write` |
