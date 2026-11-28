@@ -26,6 +26,7 @@ class SourceError(ConnectorError):
 
 class LeadSource(Connector, ABC):
     name = "source"
+    kind = "source"     # "form" for a form tool; how reports name it ("source" for a webhook or an API)
     capabilities = frozenset({READ_SUBMISSIONS})
 
     @abstractmethod

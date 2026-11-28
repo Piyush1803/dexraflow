@@ -1,0 +1,66 @@
+Reading submissions from 1 form, 26 Aug 2026 to 24 Nov 2026.
+  form 1 of 1 (memory): 38 submissions
+38 submissions from 37 people. Next: about 113 requests to the CRM, roughly 1 minute. You can stop and run the same command again; it continues where it stopped.
+  contacts: 37 of 37 people looked up
+  logged replies: 33 of 33 contacts checked
+  deals: 33 of 33 contacts checked
+
+7 of 36 real requests look lost: they leaked and show no further activity.
+
+Dexraflow look-back audit, last 90 days
+  38 submissions, 37 people, 1 internal or test address left out, 36 real requests.
+
+  Submissions       38  ############################
+  Real people       36  ###########################
+  In the CRM        33  ########################      92%
+  Got an owner      30  ######################        83%
+  Got a reply       26  ###################           72%
+
+----------------------------------------
+Worth following up now (newest first)
+  2026-11-21  prospect00@example.com                 Never became a contact     no owner
+  2026-11-19  prospect01@example.com                 Contact with no owner      no owner
+  2026-11-16  prospect02@example.com                 No logged reply            Jo Placeholder
+  2026-10-23  prospect12@example.com                 Never became a contact     no owner
+  2026-10-18  prospect14@example.com                 No logged reply            Jo Placeholder
+  2026-09-24  prospect24@example.com                 Never became a contact     no owner
+  2026-09-20  prospect26@example.com                 No logged reply            Jo Placeholder
+----------------------------------------
+
+Details
+What went wrong (each request counted once)
+  Never became a contact               3
+  Contact with no owner                3
+  No logged reply                      6
+  Owner assigned late                  3
+  Reply later than the reply window    3
+  Answered in time                     18
+
+What happened next to those 18 requests
+  Later became a deal                  3
+  Contacted another way or late        8
+  No further activity: likely lost     7
+
+By form                   people  in CRM   owner   reply  leaked   lost
+  Contact sales form          12       9       9       6       6      3
+  Demo request form           24      24      21      20      12      4
+
+By month                  people  in CRM   owner   reply  leaked   lost
+  2026-08                      2       2       2       2       0      0
+  2026-09                     12      11      10       9       6      2
+  2026-10                     13      12      11      10       6      2
+  2026-11                      9       8       7       5       6      3
+
+COVERAGE
+  Period: 26 Aug 2026 to 24 Nov 2026 (90 days).
+  Forms included: Contact sales form, Demo request form
+  Each person is counted once, from their first request in the period. 1 repeat submission was collapsed.
+  Excluded as internal or test addresses: 1. No internal domains are set; add yours under `audit.internal_domains` in rules.yaml.
+  What the audit cannot see:
+    - Submissions HubSpot blocked as spam. They are not available through the API, and HubSpot deletes them after 90 days.
+    - Replies made outside the CRM and never logged. They look like no reply.
+    - Leads from forms or tools that are not connected. They are not counted.
+
+Stored 36 requests as history (marked as backfilled). Dexraflow never acts on them.
+
+Next: dexraflow audit --csv followup.csv  (write the 7 requests worth following up to a file; it contains contact data)

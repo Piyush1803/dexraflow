@@ -52,10 +52,14 @@ def test_run_and_action_commands_on_the_memory_crm(world):
     world.lead("stuck@example.com", 45)
     out = []
     engine = world.engine()
-    assert cli.cmd_run(engine, True, out.append) == 0 and "would assign owner for stuck@example.com" in out[1] and "Dry run" in out[-1]
+    assert cli.cmd_run(engine, True, out.append) == 0
+    assert out[0] == "1 request is stuck; nothing was changed because this was a dry run."      # the verdict comes first
+    assert "would assign owner for stuck@example.com" in "\n".join(out) and "Dry run: nothing was changed" in "\n".join(out)
+    assert out[-1] == "Next: dexraflow run  (do it for real)"
     out.clear()
     engine.run = lambda dry_run=False: world.run()                 # the fixed test clock
-    assert cli.cmd_run(engine, False, out.append) == 0 and "[suggested] stuck@example.com" in out[1]
+    assert cli.cmd_run(engine, False, out.append) == 0 and "[suggested] stuck@example.com" in "\n".join(out)
+    assert out[-1].startswith("Next: dexraflow apply ")
     out.clear()
     assert cli.cmd_action(world.engine(), "apply", "1", out.append) == 0 and "is now 'applied'" in out[0]
     assert cli.cmd_action(world.engine(), "undo", "1", out.append) == 0 and cli.cmd_action(world.engine(), "undo", "99", out.append) == 1
@@ -125,11 +129,14 @@ def test_demo_short_shows_only_the_first_three_steps(capsys):
     assert " 1. Every write starts off" in text and " 2. Turn the rules on" in text and " 3. Approve the suggestion" in text
     for later in (" 4. ", " 5. ", " 6. ", " 7. ", "Look-back audit", "Dexraflow scorecard", "dexraflow suggest apply", "dexraflow ask \""):
         assert later not in text, later
-    assert out[-1].endswith("`dexraflow demo` goes on to the scorecard, the suggestions, `ask` and the look-back audit.")
+    assert out[-2].endswith("`dexraflow demo` goes on to the scorecard, the suggestions, `ask` and the look-back audit.")
+    assert out[-1] == "Next: dexraflow demo  (the whole walk-through)"
     assert len(out) < 45                                                    # short enough for a recording
     assert cli.main(["demo", "--short"]) == 0
     printed = capsys.readouterr().out
     assert "That is the short version." in printed and "The scorecard" not in printed
     full = []
     run_demo(full.append)
-    assert "\n".join(full).startswith(text.rsplit("\n\nThat is the short version", 1)[0][:400])    # the same first steps
+    steps = text[text.index("=" * 72):text.index("\n\nThat is the short version")]
+    assert steps in "\n".join(full)                                       # the same first three steps as the full demo
+    assert "4. The scorecard" not in text.split("=" * 72)[0] and "4. The scorecard" in "\n".join(full).split("=" * 72)[0]

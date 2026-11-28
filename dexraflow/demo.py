@@ -13,13 +13,13 @@ from pathlib import Path
 from typing import Callable
 
 from . import ask as asklib
-from . import rulesfile
+from . import rulesfile, ui
 from .config import load_rules
 from .crm.memory import MemoryCRM
 from .engine import Context, Engine, lead_key
 from .notify import ConsoleNotifier
 from .providers import FakeProvider
-from .scorecard import render, weekly
+from .scorecard import present, weekly
 from .sources.memory import MemorySource
 from .storage import SqliteStorage
 from .suggest import find_proposals, format_proposal
@@ -121,8 +121,16 @@ def _demo(out: Callable[[str], None], now: datetime, tmp: Path, short: bool = Fa
         ctx = Context(crm, storage, ConsoleNotifier(out, prefix="   [slack] "), load_rules(rules_path))
         return Engine(ctx, [source])
 
-    out("DEXRAFLOW DEMO: made-up data, no accounts, no keys, nothing leaves this machine.")
-    out("Five demo requests just came in. Four of them are stuck in different places.")
+    steps = ["1. Every write starts off: a run only reports", "2. Turn the rules on, then run again",
+             "3. Approve a suggestion, and undo one change"]
+    if not short:
+        steps += ["4. The scorecard", "5. Suggest: patterns in the history, with plain code", "6. Ask: change the rules in plain words",
+                  "7. Look-back audit: what was lost before Dexraflow was installed"]
+    for line in ui.result("A walk-through on made-up data: five new demo requests, four of them stuck.", ui.INFO,
+                          ["  DEXRAFLOW DEMO: made-up data, no accounts, no keys, nothing leaves this machine.",
+                           "  Five demo requests just came in. Four of them are stuck in different places.", ""]
+                          + [f"  {s}" for s in steps], summary_title="What you will see"):
+        out(line)
 
     step(1, "Every write starts off: `dexraflow run` only reports")
     report = engine().run(now)
@@ -150,6 +158,7 @@ def _demo(out: Callable[[str], None], now: datetime, tmp: Path, short: bool = Fa
 
     if short:
         out("\nThat is the short version. `dexraflow demo` goes on to the scorecard, the suggestions, `ask` and the look-back audit.")
+        out(ui.next_line("dexraflow demo", "the whole walk-through"))
         return 0
 
     step(4, "The scorecard")
@@ -158,7 +167,7 @@ def _demo(out: Callable[[str], None], now: datetime, tmp: Path, short: bool = Fa
     out(f"   The scorecard covers the last 21 days, so it counts more than the {live} requests above: it also includes")
     out(f"   {card['received'] - live} older sample requests that were already in the history ({card['received'] - live} + {live} = {card['received']}).")
     out("")
-    out("   " + render(card).replace("\n", "\n   "))
+    out("   " + present(card, with_next=False).replace("\n", "\n   "))
 
     step(5, "Suggest: patterns in the history, found with plain code (no AI)")
     rules = load_rules(rules_path)
@@ -205,9 +214,9 @@ def _demo(out: Callable[[str], None], now: datetime, tmp: Path, short: bool = Fa
     old_rules = {**load_rules(rules_path), "audit": {"exclude_emails": ["qa.tester@example.com"]}}
     result = audit.run_audit(old_crm, [old_source], SqliteStorage(tmp / "audit.db"), old_rules, days=90, now=now,
                              progress=lambda line: out("   " + line))
-    out("\n   " + audit_report.render(result).replace("\n", "\n   "))
+    out("\n   " + audit_report.render(result, with_next=False).replace("\n", "\n   "))
     out(f"\n   The audit made {len(old_crm.writes)} changes to the CRM and sent nothing.")
 
-    out("\nThat is the whole flow. Next: connect your own HubSpot (see the README) and run `dexraflow run`.")
-    out("It will only report until you turn a rule on.")
+    out("\nThat is the whole flow. Connect your own HubSpot next: it only reports until you turn a rule on.")
+    out(ui.next_line("dexraflow", "with no arguments, it sets up your HubSpot connection in about two minutes"))
     return 0
