@@ -76,25 +76,42 @@ def status_line(parts: list[tuple[str, str]]) -> str:
 
 
 # ---------------------------------------------------------------- screens
-def menu_items() -> list[str]:
+WIDE_MENU = 80          # from this width on, one row per entry with three columns
+
+
+def menu_items(columns: int | None = None) -> list[str]:
+    """The numbered menu. From 80 columns: number, name, description and label on one row.
+    Narrower: the label becomes a short tag after the name, and the description goes on its
+    own indented line, cut to fit, so no line is as wide as the terminal."""
+    columns = columns or banner.width()
     lines = []
     for n, (name, text, label, _) in enumerate(MENU, 1):
         tag = ui.paint(label, ui.WARN if label == CHANGES else None) if label else ""
-        lines.append(f"  {n}  {name:<10}  {text:<42}  {tag}".rstrip())      # fits 80 columns
+        if columns >= WIDE_MENU:
+            lines.append(f"  {n}  {name:<10}  {text:<42}  {tag}".rstrip())      # at most 78 columns
+            continue
+        head = f"  {n}  {name}" + (f" ({tag})" if label else "")
+        if len(ui.strip(head)) > columns - 1:
+            head = f"  {n}  {banner.cut(name, columns - 6)}"
+        lines.append(head)
+        lines.append("       " + banner.cut(text, columns - 8))
     return lines
 
 
-def screen(status: str) -> list[str]:
+def screen(status: str, columns: int | None = None) -> list[str]:
+    columns = columns or banner.width()
     title = ui.paint("Dexraflow", ui.INFO, bold=True) + " " + ui.dim(__version__) if ui.colour_on() else f"Dexraflow {__version__}"
-    return [title, status, ""] + menu_items() + ["", banner.HINT]
+    return ([title, *banner.fit_status(status, columns - 1), ""] + menu_items(columns)
+            + ["", banner.cut(banner.HINT, columns - 1)])
 
 
 def home_screen(status: str, columns: int | None = None) -> list[str]:
     """The home screen: the welcome banner drawn at the terminal's width now, then the menu.
     Without the banner (not a terminal, NO_COLOR, --plain or --no-banner): the plain screen."""
+    columns = columns or banner.width()
     if banner.wanted():
-        return banner.lines(status, columns) + [""] + menu_items()
-    return screen(status)
+        return banner.lines(status, columns) + [""] + menu_items(columns)
+    return screen(status, columns)
 
 
 CLEAR = "\x1b[2J\x1b[3J\x1b[H"           # clear the screen and the scrollback, cursor to the top

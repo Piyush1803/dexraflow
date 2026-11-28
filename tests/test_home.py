@@ -198,3 +198,27 @@ def test_mask_and_plain_flags_on_a_real_command(capsys):
     assert cli.main(["--plain", "demo", "--short"]) == 0
     text = capsys.readouterr().out
     assert "alex.example@example.com" in text and "\x1b" not in text
+
+
+# ---------------------------------------------------------------- the menu follows the terminal's width
+@pytest.mark.parametrize("columns", [120, 80, 60])
+def test_snapshot_of_the_home_screen_at_each_width(columns):
+    from tests.snapshot_util import snapshot
+    rows = home.screen("HubSpot connected | writes off | Slack not set", columns=columns)
+    assert all(len(r) <= columns for r in rows), [len(r) for r in rows]
+    text = "\n".join(rows).replace(f"Dexraflow {__version__}", "Dexraflow " + "#" * len(__version__))   # a release changes no snapshot
+    snapshot(f"home_{columns}", text)
+
+
+@pytest.mark.parametrize("columns", [200, 100, 80, 79, 70, 60, 50, 40, 30, 24])
+def test_no_menu_line_is_wider_than_the_terminal(columns):
+    for rows in (home.screen("HubSpot connected | writes off | Slack not set", columns=columns), home.menu_items(columns)):
+        assert all(len(ui.strip(r)) <= columns for r in rows), (columns, [len(ui.strip(r)) for r in rows])
+
+
+def test_a_narrow_menu_tags_each_entry_and_indents_its_description():
+    wide, narrow = home.menu_items(80), home.menu_items(60)
+    assert wide == home.menu_items(120) and len(wide) == len(home.MENU)          # 80 and wider: the current layout, one row each
+    assert narrow[0] == "  1  demo (read-only)" and narrow[1] == "       The whole flow on made-up data"
+    assert "  6  ask (can change things)" in narrow and "  9  quit" in narrow
+    assert all(line.startswith("       ") for line in narrow[1::2])

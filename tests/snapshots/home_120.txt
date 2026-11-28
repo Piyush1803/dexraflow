@@ -1,0 +1,14 @@
+Dexraflow #####
+HubSpot connected | writes off | Slack not set
+
+  1  demo        The whole flow on made-up data              read-only
+  2  audit       Look back 90 days at what was lost          read-only
+  3  run         Dry run: what Dexraflow would do now        read-only
+  4  scorecard   How requests did in the last 7 days         read-only
+  5  suggest     Rule changes found in your history (no AI)  read-only
+  6  ask         Change the rules in plain words (AI)        can change things
+  7  doctor      Check the setup                             read-only
+  8  clear       Clear the screen and redraw this menu       read-only
+  9  quit        Leave
+
+Type a number or a command name, or ? for help.
