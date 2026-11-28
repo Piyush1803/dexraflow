@@ -9,6 +9,7 @@ from .base import LeadSource
 
 class MemorySource(LeadSource):
     name = "memory"
+    kind = "form"                  # it stands in for a form tool
     status = "official"            # built in: used by the demo and the tests
 
     def __init__(self, submissions: list[dict] | None = None):

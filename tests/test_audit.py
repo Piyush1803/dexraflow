@@ -167,7 +167,7 @@ def test_backfilled_requests_never_trigger_actions_reminders_or_messages(world):
     assert world.storage.list_actions() == [] and world.crm.writes == [] and world.said == []
     out = []
     cli.cmd_run(world.engine(), False, out.append)
-    assert "left alone: 7 older request(s)" in "\n".join(out)
+    assert "left alone: 7 older requests" in "\n".join(out)
 
 
 def test_a_new_request_after_the_audit_is_followed_as_usual(world):
@@ -251,7 +251,9 @@ def test_fresh_starts_again_and_progress_gives_a_size_estimate(world, tmp_path):
     audit.State(state, {"days": 90, "until": NOW.isoformat(), "account": "acct", "parts": ["memory:memory"]}).put("subs:memory:memory", [])
     r = run(world, state_path=state, fresh=True, progress=said.append)
     assert r["totals"]["people"] == 1
-    assert any(re.search(r"about \d+ request\(s\) to the CRM, roughly \d+ minute", s) for s in said)
+    assert any(re.search(r"about \d+ requests? to the CRM, roughly \d+ minutes?\.", s) for s in said)
+    assert "1 submission from 1 person." in "\n".join(said) and "(s)" not in "\n".join(said)      # singular when there is one
+    assert any(line.startswith("  form 1 of 1 (memory): 1 submission") for line in said)
 
 
 # ---------------------------------------------------------------- outputs

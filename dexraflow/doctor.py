@@ -29,6 +29,7 @@ from zoneinfo import ZoneInfo
 import requests
 
 from . import http as transport
+from . import ui
 from .config import RULES_DEFAULTS, allowed_write_accounts, check_rules, db_path, load_rules, rules_path, settings_in_file
 from .errors import CATALOG, TROUBLESHOOTING, mask
 
@@ -50,7 +51,8 @@ class Line:
     code: str | None = None
 
     def render(self) -> list[str]:
-        out = [f"{self.status.upper():4}  {self.name}: {self.text}" + (f" [{self.code}]" if self.code and self.status != PASS else "")]
+        word = ui.status(f"{self.status.upper():4}", {PASS: ui.GOOD, WARN: ui.WARN, FAIL: ui.BAD}[self.status])
+        out = [f"{word}  {self.name}: {self.text}" + (f" [{self.code}]" if self.code and self.status != PASS else "")]
         if self.status != PASS:
             if self.cause:
                 out.append(f"      Cause: {self.cause}")
@@ -434,24 +436,36 @@ def render(f: Facts, only_failures: bool = False) -> list[str]:
 
 def summary(f: Facts) -> str:
     n = {s: sum(1 for x in f.lines if x.status == s) for s in (PASS, WARN, FAIL)}
-    return f"{n[PASS]} passed, {n[WARN]} warning(s), {n[FAIL]} failed."
+    return f"{n[PASS]} passed, {ui.plural(n[WARN], 'warning')}, {n[FAIL]} failed."
+
+
+def verdict(f: Facts) -> tuple[str, str]:
+    failed, warned = len(f.failed), sum(1 for x in f.lines if x.status == WARN)
+    if failed:
+        return f"Not ready: {ui.plural(failed, 'check')} failed.", ui.BAD
+    if warned:
+        return f"Ready, with {ui.plural(warned, 'warning')} worth a look.", ui.WARN
+    return "Ready: every check passed.", ui.GOOD
 
 
 def run(*, send_test: bool = False, http: Any = None, ai_probe: Callable[[str], None] | None = probe_ai,
         out: Callable[[str], None] = print) -> int:
     f = examine(http=http, send_test=send_test, ai_probe=ai_probe)
-    for text in render(f):
-        out(text)
-    out("")
+    text, tone = verdict(f)
+    summary_lines = [f"  {summary(f)}"]
+    if f.failed:
+        summary_lines.append("  Fix the lines marked FAIL, then run `dexraflow doctor` again. "
+                             "To try Dexraflow without an account, run `dexraflow demo`.")
+    follow = [f"  {x.status.upper():4}  {x.name}: {x.fix or x.text}" for x in f.lines if x.status != PASS]
+    details = render(f)
     found = limits(f)
     if found and not f.failed:
-        out("With this setup, a run will work with these limits:")
-        for text in found:
-            out(f"  - {text}")
-        out("")
-    out(summary(f))
+        details += ["", "With this setup, a run will work with these limits:"] + [f"  - {t}" for t in found]
     if f.failed:
-        out("Fix the lines marked FAIL, then run `dexraflow doctor` again. To try Dexraflow without an account, run `dexraflow demo`.")
-        return 1
-    out("Ready. `dexraflow run --dry-run` shows what a run would do without changing anything.")
-    return 0
+        command, why = "dexraflow doctor", "again, after fixing the lines marked FAIL"
+    else:
+        command, why = "dexraflow run --dry-run", "see what a run would do without changing anything"
+    for line in ui.result(text, tone, summary_lines, summary_title="Setup check", follow=("Worth following up", follow),
+                          details=details, next_command=command, next_why=why):
+        out(line)
+    return 1 if f.failed else 0

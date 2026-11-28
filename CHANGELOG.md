@@ -8,6 +8,21 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- `dexraflow` with no arguments opens a home screen: the version, one status line (HubSpot
+  connected or not, writes on or off, Slack set or not) and a numbered menu of demo, audit,
+  run (always a dry run), scorecard, suggest, ask and doctor, each marked read-only or able
+  to change things. Pick by number or name; `/help` and `/quit` work.
+- On the first run, with no `.env`, a setup wizard asks for the HubSpot access token (hidden
+  input), the portal id and an optional Slack webhook, writes `.env` readable by its owner
+  only with just those values, and runs the setup check. It never sets
+  `ALLOWED_WRITE_PORTALS`.
+- A welcome banner on the home screen and before the setup wizard, once per session: the
+  DEXRAFLOW wordmark and the logo mark drawn from the app icon, in the website's brand
+  colours (truecolor, or the nearest 256 colours), and one short line on terminals narrower
+  than 80 columns. It is left out with `--no-banner`, `--plain`, or when the output is not
+  a terminal, and has no colour when `NO_COLOR` is set.
+- `--plain` for plain text and `--mask` to hide the middle of email addresses. Plain text is
+  also used when the output is not a terminal or `NO_COLOR` is set.
 - `dexraflow audit`: a read-only look back over the last 7 to 365 days (90 by default). It
   shows how many demo requests reached the CRM, got an owner and got a reply, the count in
   each leak class per form and per month, and what happened next to each leaked request.
@@ -53,6 +68,14 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- `demo`, `audit`, `run`, `scorecard` and `doctor` start with a one-sentence verdict, then a
+  short summary, a highlighted "Worth following up" block, the details and a "Next:" line.
+  Colour (red, green, yellow) is used only in a terminal. Exit codes are unchanged.
+- The audit shows a funnel (submissions, real people, in the CRM, got an owner, got a
+  reply), says why submissions became people, calls a webhook a source rather than a form,
+  uses singular words for one request, and its header says that nothing is changed in your
+  tools and a local history file is kept.
+- On Windows, `colorama` is installed to show colour in older consoles.
 - The look-back audit shows each HubSpot form by its name instead of its id. If a name
   cannot be read, the id is shown and the report says why. This uses the `forms` scope the
   audit already needs.

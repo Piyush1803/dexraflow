@@ -14,6 +14,7 @@ from .base import LeadSource
 
 class HubSpotForms(LeadSource):
     name = "hubspot_forms"
+    kind = "form"
     status = "official"
     env_vars = ("HUBSPOT_ACCESS_TOKEN", "HUBSPOT_PORTAL_ID")
 

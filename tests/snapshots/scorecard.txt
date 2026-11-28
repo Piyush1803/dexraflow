@@ -1,0 +1,35 @@
+1 of 3 requests in the last 7 days were answered inside 60 min; 2 still have no logged reply.
+
+Dexraflow scorecard, last 7 days
+  Demo requests received        3
+  Reached the CRM               3 (100%; 0 created by Dexraflow)
+  Median time to owner          5 sec
+  Median time to first reply    20 min
+  Answered inside 60 min        1 (33%)
+  Caught by Dexraflow           2 requests: 2 actions done and 1 waiting for approval (a request can have more than one)
+  Still with no logged reply    2
+
+----------------------------------------
+Worth following up
+Waiting for your approval
+  [3] no.reply@example.com: Escalated: approval needed to reassign: no logged reply after 2 hours   ->  dexraflow apply 3
+
+Still with no logged reply
+  no.reply@example.com                     Riley Example        5 h
+  no.owner@example.com                     Riley Example        45 min
+----------------------------------------
+
+Details
+By owner (answered inside 60 min)
+  Riley Example                0 of 2 (0%)
+  Sam Sample                   1 of 1 (100%)
+
+By form (answered inside 60 min)
+  Demo request form            1 of 3 (33%)
+
+What Dexraflow did (actions; an undone action still counts as done)
+  assign owner                 1
+  remind owner                 1
+  total                        2
+
+Next: dexraflow apply 3  (approve the action that is waiting)

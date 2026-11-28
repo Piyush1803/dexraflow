@@ -100,8 +100,9 @@ def test_skipped_items_are_printed_at_the_end_with_their_code(world):
     engine.run = lambda dry_run=False: world.run()
     assert cli.cmd_run(engine, False, out.append) == cli.EXIT_SKIPPED == 3      # finished, but not everything was handled
     text = "\n".join(out)
-    assert out[-1] == "The run finished with skipped items (exit code 3)."
-    assert "Skipped 2 item(s) because something outside failed. Nothing was half-changed" in text
+    assert "The run finished with skipped items (exit code 3)." in out and out[-1].startswith("Next: dexraflow doctor")
+    assert out[0] == "The run finished, but 2 items were skipped because a service failed; nothing was half-changed."
+    assert "Skipped 2 items because something outside failed. Nothing was half-changed" in text
     assert "lead blake.sample@example.com: HubSpot is limiting requests [DX401, rate limit] See TROUBLESHOOTING.md#dx401" in text
     assert world.crm.writes == []
     doc = (Path(__file__).resolve().parent.parent / "TROUBLESHOOTING.md").read_text(encoding="utf-8")
