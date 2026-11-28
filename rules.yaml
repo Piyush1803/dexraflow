@@ -5,7 +5,10 @@
 # or "auto" (do it, log it, tell people). `dexraflow suggest` and `dexraflow ask`
 # can make these changes for you and undo them.
 
-timezone: UTC                     # used for weekends and business hours
+# Your team's time zone, by its IANA name (Europe/Berlin, America/New_York, Asia/Kolkata).
+# Weekends and business hours are judged in it. Without this line UTC is assumed, and
+# `dexraflow doctor` says so.
+# timezone: Europe/Berlin
 lookback_days: 7                  # how far back a run follows demo requests
 
 # When is a demo request stuck? Minutes since the form fill.

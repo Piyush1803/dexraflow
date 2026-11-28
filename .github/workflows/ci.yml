@@ -10,19 +10,64 @@ permissions:
 
 jobs:
   tests:
-    runs-on: ubuntu-latest
+    name: tests (${{ matrix.os }}, python ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
         python-version: ["3.10", "3.11", "3.12"]
+    defaults:
+      run:
+        shell: bash
+    env:
+      DEXRAFLOW_REQUIRE_PACKAGE_TEST: "1"
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - run: pip install ".[ai,dev]"
-      - run: pytest -q
-      - run: dexraflow demo
+
+      - name: Build the package
+        run: |
+          python -m pip install build
+          python -m build
+
+      - name: Install the built file into an empty environment
+        run: |
+          python -m venv .ci-env
+          if [ -d .ci-env/Scripts ]; then echo "BIN=$PWD/.ci-env/Scripts" >> "$GITHUB_ENV"; else echo "BIN=$PWD/.ci-env/bin" >> "$GITHUB_ENV"; fi
+          BIN=.ci-env/bin; [ -d .ci-env/Scripts ] && BIN=.ci-env/Scripts
+          "$BIN/python" -m pip install "$(ls dist/*.whl)[ai,dev]" setuptools wheel
+
+      - name: Run the tests
+        run: '"$BIN/python" -m pytest -q'
+
+      - name: Run the demo with no keys, from an empty folder
+        run: |
+          mkdir .ci-empty-demo && cd .ci-empty-demo
+          "$BIN/dexraflow" --version
+          "$BIN/dexraflow" demo > ../demo.txt 2>&1 || { cat ../demo.txt; exit 1; }
+          tail -n 25 ../demo.txt
+          grep -q "Dexraflow scorecard" ../demo.txt
+          if grep -q "Traceback" ../demo.txt; then exit 1; fi
+          if [ -n "$(ls -A)" ]; then echo "the demo left files behind:"; ls -A; exit 1; fi
+
+      - name: Run the setup check with no keys, from an empty folder
+        run: |
+          mkdir .ci-empty-doctor && cd .ci-empty-doctor
+          code=0
+          "$BIN/dexraflow" doctor > ../doctor.txt 2>&1 || code=$?
+          cat ../doctor.txt
+          # With no keys the check must fail clearly (exit 1), name what is missing and point to the demo.
+          test "$code" -eq 1
+          grep -q "FAIL  Setting HUBSPOT_ACCESS_TOKEN: is not set." ../doctor.txt
+          grep -q "dexraflow demo" ../doctor.txt
+          grep -q "passed," ../doctor.txt
+          if grep -q "Traceback" ../doctor.txt; then exit 1; fi
+          "$BIN/dexraflow" report-bug
+          if [ -n "$(ls -A)" ]; then echo "the setup check left files behind:"; ls -A; exit 1; fi
 
   commit-messages:
     if: github.event_name == 'pull_request'

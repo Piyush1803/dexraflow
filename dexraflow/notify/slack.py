@@ -38,16 +38,29 @@ class SlackNotifier(Notifier):
     def __init__(self, webhook_url: str | None = None, post=requests.post):
         self.url = webhook_url or os.environ.get("SLACK_WEBHOOK_URL", "")
         self._post = post
+        self.last_error: str | None = None    # the error code of the last failed send, for the run report
+
+    def ready(self) -> bool:
+        return bool(self.url)
 
     def send(self, text: str, card: dict | None = None, to: str | None = None) -> bool:
+        """Never raises. A message Slack did not take is not retried here: the engine keeps
+        it and sends it at the start of the next run, which also respects a rate limit."""
         if not self.url:
             return False
-        if card:
-            r = self._post(self.url, json={"attachments": [attachment(text, card)]}, timeout=20)
-            if r.status_code < 400:
-                return True
-            log.warning("Slack rejected the structured message (HTTP %s); sending plain text", r.status_code)
-        r = self._post(self.url, json={"text": text}, timeout=20)
+        self.last_error = None
+        try:
+            if card:
+                r = self._post(self.url, json={"attachments": [attachment(text, card)]}, timeout=20)
+                if r.status_code < 400:
+                    return True
+                log.warning("Slack rejected the structured message (HTTP %s); sending plain text", r.status_code)
+            r = self._post(self.url, json={"text": text}, timeout=20)
+        except requests.RequestException as e:      # no network, a timeout: the webhook address is never logged
+            self.last_error = "DX501"
+            log.error("code=DX501 Slack could not be reached (%s)", type(e).__name__)
+            return False
         if r.status_code >= 400:
-            log.error("Slack webhook returned HTTP %s", r.status_code)
+            self.last_error = "DX401" if r.status_code == 429 else "DX203" if r.status_code in (403, 404, 410) else "DX501"
+            log.error("code=%s Slack webhook returned HTTP %s", self.last_error, r.status_code)
         return r.status_code < 400

@@ -15,6 +15,7 @@ from typing import Any
 import yaml
 
 from . import rules_schema as schema
+from .util import read_text, write_text
 
 HISTORY_SUFFIX = ".history.jsonl"
 YAML_WORDS = {"off", "on", "yes", "no", "true", "false", "null", "y", "n"}
@@ -100,21 +101,21 @@ def history(rules_path: Path) -> list[dict]:
     p = history_path(rules_path)
     if not p.exists():
         return []
-    return [json.loads(line) for line in p.read_text().splitlines() if line.strip()]
+    return [json.loads(line) for line in read_text(p).splitlines() if line.strip()]
 
 
 def _append(rules_path: Path, entry: dict) -> dict:
-    with open(history_path(rules_path), "a") as f:
+    with open(history_path(rules_path), "a", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(entry) + "\n")
     return entry
 
 
 def apply(rules_path: Path, changes: list[dict], *, by: str, summary: str, evidence: list[str] | None = None) -> dict:
     """Write the change to rules.yaml and record it. Returns the history entry."""
-    old_text = rules_path.read_text()
+    old_text = read_text(rules_path)
     full = with_from(normalise(yaml.safe_load(old_text) or {}), changes)
     new_text = render(old_text, full)
-    rules_path.write_text(new_text)
+    write_text(rules_path, new_text)
     return _append(rules_path, {"id": len(history(rules_path)) + 1,
                                 "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                                 "by": by, "summary": summary, "evidence": evidence or [], "changes": full})
@@ -143,13 +144,13 @@ def undo(rules_path: Path, entry_id: int | None = None, by: str | None = None) -
             raise RulesFileError(f"change {entry_id} was not found")
         if target["id"] in undone:
             raise RulesFileError(f"change {entry_id} has already been undone")
-    old_text = rules_path.read_text()
+    old_text = read_text(rules_path)
     current = normalise(yaml.safe_load(old_text) or {})
     moved = [c["path"] for c in target["changes"] if schema.get(current, c["path"]) != c["to"]]
     if moved:
         raise RulesFileError(f"cannot undo change {target['id']}: {', '.join(moved)} was changed again since")
     back = [{"path": c["path"], "from": c["to"], "to": c["from"]} for c in target["changes"]]
-    rules_path.write_text(render(old_text, back))
+    write_text(rules_path, render(old_text, back))
     return _append(rules_path, {"id": len(entries) + 1, "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                                 "by": "undo", "summary": f"undo of change {target['id']}: {target['summary']}",
                                 "evidence": [], "changes": back, "undo_of": target["id"]})

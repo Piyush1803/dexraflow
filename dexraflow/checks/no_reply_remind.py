@@ -15,6 +15,7 @@ class NoReplyRemind(Check):
     name, action, order = "no_reply_remind", "remind_owner", 30
     meaning = "No logged reply after the reply window: remind the owner and create a task."
     requires = (READ_REPLIES, CREATE_TASK)
+    retry_safe = False      # a task that was created but never confirmed would be created a second time
 
     def due(self, lead: dict, rules: dict, now: datetime) -> str | None:
         window = float(rules["reply_window_minutes"])

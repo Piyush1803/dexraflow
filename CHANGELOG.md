@@ -33,8 +33,49 @@ All notable changes to this project are recorded here. The format follows
   coding agent.
 - `generic_webhook`, an experimental lead source that reads submissions from any JSON
   endpoint. Built with the kit as its first use.
+- `dexraflow doctor`: a read-only setup check of the Python version, the rules file, each
+  setting, the HubSpot key and each scope the switched-on rules need, Slack, storage, the AI
+  key, and the clock and time zone. `dexraflow run` makes the same checks first and stops
+  on a failure.
+- Error codes. Every error states what happened, the likely cause and the next step, with a
+  code that is an anchor in the new TROUBLESHOOTING.md. `--debug` shows the stack trace.
+- `rules.yaml` is checked when it is loaded, and a mistake is reported with its line and field.
+- A list of what a run will skip and why, printed before the run, and a page per connector
+  listing what it supports and what it does not.
+- A run lock, so two runs never work on the same storage at the same time.
+- Messages Slack did not take are kept and sent on the next run.
+- A local rotating log file (`dexraflow.log`), off the screen, with secrets masked.
+- `dexraflow report-bug`: a summary that is safe to paste into an issue.
+- `dexraflow run` exits with code 3 when it finished but skipped items. The exit codes are
+  listed in TROUBLESHOOTING.md.
+- `dexraflow doctor` warns when the rules file sets no `timezone` and names the zone assumed.
+- AI calls have an explicit timeout (`DEXRAFLOW_AI_TIMEOUT`, default 120 seconds).
+- CI on Linux, macOS and Windows, with a test that builds the package and installs it from
+  the built file.
 - `DEXRAFLOW_NOTIFIER` selects a notifier by name. Without it nothing changes: Slack when
   `SLACK_WEBHOOK_URL` is set, the terminal otherwise.
+
+### Changed
+
+- Every outside call has a timeout and is retried on a rate limit or a temporary failure,
+  waiting as long as the service's `Retry-After` header asks. A call that creates a record
+  is repeated only when the service clearly did not act on it.
+- When a source or a lead cannot be read, it is skipped, recorded and reported at the end
+  of the run and in Slack, and the rest of the run continues. A lead whose contact could
+  not be looked up is never treated as having no contact.
+- An action is marked as in progress before the CRM is touched. A failed action records
+  what was and was not done; one that changed nothing is tried again by later runs in
+  `auto` mode, up to five times.
+- A run stops before any CRM write when storage is unavailable.
+- Warnings are no longer printed to the screen; they go to the log file, or to the screen
+  with `--debug`.
+- Text files are read and written as UTF-8 on every system, and an edit of `rules.yaml`
+  keeps the file's own line endings.
+
+### Fixed
+
+- A message that was already kept, or an action that already existed, left a database
+  transaction open.
 
 ## [0.1.0] - 2026-11-27
 

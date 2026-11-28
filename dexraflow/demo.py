@@ -83,7 +83,7 @@ def _demo(out: Callable[[str], None], now: datetime, tmp: Path, short: bool = Fa
         out(f"\n{'=' * 72}\n {n}. {title}\n{'=' * 72}")
 
     rules_path = tmp / "rules.yaml"
-    rules_path.write_text((Path(__file__).parent / "default_rules.yaml").read_text())
+    rules_path.write_text((Path(__file__).parent / "default_rules.yaml").read_text(encoding="utf-8"), encoding="utf-8")
     storage = SqliteStorage(tmp / "demo.db")
     crm, source = MemoryCRM(OWNERS), MemorySource()
     _seed_history(storage, now)
@@ -141,7 +141,7 @@ def _demo(out: Callable[[str], None], now: datetime, tmp: Path, short: bool = Fa
     if ready:
         p = ready[0]
         out(f"\n   $ dexraflow suggest apply {p['id']}")
-        old = rules_path.read_text()
+        old = rules_path.read_text(encoding="utf-8")
         out("   " + rulesfile.diff(old, rulesfile.render(old, p["changes"])).replace("\n", "\n   "))
         entry = rulesfile.apply(rules_path, p["changes"], by="suggest", summary=p["title"], evidence=p["evidence"])
         out(f"   Applied as change {entry['id']}. `dexraflow suggest undo` would revert it.")
