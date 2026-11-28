@@ -109,3 +109,14 @@ def test_check_prints_what_failed_and_exits_non_zero(tmp_path):
 def test_check_of_an_unknown_connector_says_how_to_create_it(tmp_path):
     with pytest.raises(kit.KitError, match="connector new nothing"):
         kit.cmd_check("nothing", root=clone(tmp_path))
+
+
+@pytest.mark.parametrize("argv", [["connector", "check", "slack"], ["connector", "new", "acme", "--type", "crm"]])
+def test_outside_a_clone_the_cause_says_why_the_repository_is_needed(tmp_path, monkeypatch, capsys, argv):
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(argv) == 1
+    out = capsys.readouterr().out
+    assert "git clone https://github.com/dexraflow/dexraflow.git" in out                 # the clone hint is kept
+    assert "  Likely cause: This command needs the Dexraflow repository because it reads the connector files." in out
+    assert "  Next step: Clone the repository with the command above" in out
+    assert "does not match anything Dexraflow knows" not in out and "Check the id or value" not in out
