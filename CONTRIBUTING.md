@@ -31,6 +31,7 @@ network calls, and neither may yours.
 | `dexraflow/engine.py` | Runs the checks, applies the mode, logs, notifies, undoes. Knows no specific check or CRM. |
 | `dexraflow/rules_schema.py`, `rulesfile.py` | Which rule fields may change, and safe edits of `rules.yaml` with undo. |
 | `dexraflow/suggest.py`, `ask.py`, `providers.py` | Suggest (no AI) and ask (AI behind a provider interface). |
+| `dexraflow/audit.py`, `audit_report.py` | The read-only look-back audit and its outputs. |
 | `dexraflow/cli.py`, `demo.py` | The `dexraflow` command and the built-in demo. |
 | `dexraflow/doctor.py` | The setup check, also run at the start of `dexraflow run`. |
 | `dexraflow/errors.py`, `logs.py`, `bugreport.py` | Error codes and masking, the local log file, and `report-bug`. |

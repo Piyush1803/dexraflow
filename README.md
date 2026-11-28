@@ -39,6 +39,7 @@ You will see five demo requests, four of them stuck in different places, and wha
    |---|---|
    | Read-only (`run` reports, `scorecard`, `suggest`) | `crm.objects.contacts.read`, `crm.objects.owners.read`, `forms` |
    | Optional, to read the details of logged emails | `sales-email-read` |
+   | Optional, for the look-back audit to see which lost requests became deals | `crm.objects.deals.read` |
    | Writes (assign an owner, create a missing contact, create a task) | `crm.objects.contacts.write` |
 
    Scope names are from HubSpot's API reference, checked on 24 November 2026. Tasks have no
@@ -94,6 +95,7 @@ dexraflow run --dry-run    # report only: change, log and post nothing
 dexraflow apply <id>       # do a suggested action
 dexraflow undo <id>        # put back the previous owner
 dexraflow scorecard        # requests, time to owner, time to reply, what was caught
+dexraflow audit            # look back 90 days: what was lost before Dexraflow (read-only)
 dexraflow suggest          # rule changes proposed from your history (no AI)
 dexraflow ask "remind reps after 30 minutes, not 60"
 dexraflow connector list   # connectors and their status
@@ -107,6 +109,46 @@ up in [TROUBLESHOOTING.md](TROUBLESHOOTING.md), or add `--debug` to the command.
 `suggest` and `ask` both show the exact change to `rules.yaml` first, record it, and can undo
 it (`dexraflow suggest undo`, `dexraflow ask undo`). `ask` needs `pip install "dexraflow[ai]"`
 and `ANTHROPIC_API_KEY`; everything else works without them.
+
+### Look back: what was lost before you installed it
+
+```bash
+dexraflow audit --days 90
+```
+
+The audit reads up to a year of demo requests (90 days by default) and shows how many
+reached the CRM, got an owner and got a reply, and how many leaked at each step. For every
+leaked request it checks what happened next: it later became a deal, it was contacted
+another way, or nothing happened. Only the last group is counted as likely lost.
+
+- **It is strictly read-only.** It never creates, changes or sends anything in your CRM or
+  in Slack, whatever your write settings are. Nothing leaves your machine and no AI model is
+  called.
+- **It is resumable.** If it is interrupted, run the same command again and it continues.
+- **It seeds your history.** The audited requests are stored locally and marked as
+  backfilled, so the scorecard and `suggest` have data from day one. Dexraflow never acts
+  on a backfilled request. Use `--no-save` to skip this.
+- **Leave out your own addresses.** List your domains under `audit.internal_domains` in
+  `rules.yaml`, or pass `--exclude-domain yourcompany.com`.
+
+```bash
+dexraflow audit --html report.html --csv followup.csv   # a one-page report, and who to follow up now
+dexraflow audit --summary                                # totals only: no names, emails or record ids
+dexraflow audit --deal-rate 20% --deal-value 5000        # an estimate, from your own two figures
+```
+
+> **`report.html` and `followup.csv` contain contact data** (email addresses and owner
+> names). They are written to your machine and nowhere else. Do not commit them or share
+> them without thinking about who will read them. `--summary` is the output that is safe to
+> share: Dexraflow never sends it anywhere either.
+
+To also see which lost requests later became a deal, add the read scope
+`crm.objects.deals.read` to your HubSpot app. It is optional: without it the audit runs and
+says that it cannot tell.
+
+What the audit cannot see, and says so in every output: submissions HubSpot blocked as spam
+(they are not available through the API, and HubSpot deletes them after 90 days), replies
+made outside the CRM and never logged, and leads from forms or tools that are not connected.
 
 ### Leads from other form tools
 

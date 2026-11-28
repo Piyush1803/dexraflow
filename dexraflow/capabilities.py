@@ -24,6 +24,8 @@ CREATE_TASK = "create_task"          # write
 CRM_READS = frozenset({READ_CONTACTS, READ_OWNERS})          # every CRM connector must have these
 CRM_WRITES = frozenset({CREATE_CONTACT, ASSIGN_OWNER, CREATE_TASK})
 CRM_ALL = CRM_READS | {READ_REPLIES} | CRM_WRITES
+READ_DEALS = "read_deals"            # optional read: the deals linked to a contact (used by the look-back audit)
+CRM_OPTIONAL = frozenset({READ_DEALS})
 
 # lead source
 READ_SUBMISSIONS = "read_submissions"
@@ -35,7 +37,7 @@ CHOOSE_RECIPIENT = "choose_recipient"    # can send to a named person or channel
 
 STATUSES = ("official", "community", "experimental")
 IN_WORDS = {READ_CONTACTS: "read contacts", READ_OWNERS: "read owners", READ_REPLIES: "read logged replies",
-            CREATE_CONTACT: "create contacts", ASSIGN_OWNER: "assign owners", CREATE_TASK: "create tasks",
+            READ_DEALS: "read deals", CREATE_CONTACT: "create contacts", ASSIGN_OWNER: "assign owners", CREATE_TASK: "create tasks",
             READ_SUBMISSIONS: "read submissions", SEND_MESSAGE: "send messages", RICH_MESSAGES: "send structured messages",
             CHOOSE_RECIPIENT: "choose who gets a message"}
 

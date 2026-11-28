@@ -30,7 +30,7 @@ from typing import Any
 
 import pytest
 
-from ..capabilities import (ASSIGN_OWNER, CHOOSE_RECIPIENT, CREATE_CONTACT, CREATE_TASK, CRM_ALL, CRM_READS, READ_REPLIES,
+from ..capabilities import (CRM_OPTIONAL, ASSIGN_OWNER, CHOOSE_RECIPIENT, CREATE_CONTACT, CREATE_TASK, CRM_ALL, CRM_READS, READ_REPLIES,
                             READ_SUBMISSIONS, RICH_MESSAGES, SEND_MESSAGE, STATUSES, ConnectorError, NotSupported)
 from ..crm.base import CRM, WriteRefused
 from ..notify.base import Notifier
@@ -96,7 +96,7 @@ class CRMContract(_Contract):
     def test_declares_name_status_and_capabilities(self):
         """It declares its name, status, capabilities and environment variables."""
         c = self.make_connector(FakeHTTP(), writes_on=False)
-        self.check_declaration(c, CRM_ALL)
+        self.check_declaration(c, CRM_ALL | CRM_OPTIONAL)
         assert CRM_READS <= set(c.capabilities), "a CRM connector must read contacts and owners"
         assert isinstance(c, CRM) and c.account_id, "account_id must be set"
 

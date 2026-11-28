@@ -1,5 +1,5 @@
 """A connector says what it can do, and the engine skips what it cannot, saying so."""
-from dexraflow.capabilities import ASSIGN_OWNER, CREATE_TASK, CRM_ALL, CRM_READS, READ_REPLIES, Connector, NotSupported
+from dexraflow.capabilities import ASSIGN_OWNER, CREATE_TASK, CRM_ALL, CRM_OPTIONAL, CRM_READS, READ_REPLIES, Connector, NotSupported
 from dexraflow.crm.memory import MemoryCRM
 from tests.conftest import OWNERS
 
@@ -15,7 +15,7 @@ class ReadOnlyCRM(MemoryCRM):
 
 
 def test_a_connector_declares_what_it_can_do():
-    assert MemoryCRM.supports(ASSIGN_OWNER, CREATE_TASK) and MemoryCRM.capabilities == CRM_ALL
+    assert MemoryCRM.supports(ASSIGN_OWNER, CREATE_TASK) and MemoryCRM.capabilities == CRM_ALL | CRM_OPTIONAL
     assert not ReadOnlyCRM.supports(ASSIGN_OWNER) and ReadOnlyCRM.missing(ASSIGN_OWNER, READ_REPLIES) == [ASSIGN_OWNER, READ_REPLIES]
     assert Connector.status == "experimental"            # nothing is trusted until someone says so
 

@@ -19,8 +19,8 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from datetime import datetime
 
-from ..capabilities import (ASSIGN_OWNER, CREATE_CONTACT, CREATE_TASK, READ_REPLIES, Connector, ConnectorError,
-                            NotSupported)
+from ..capabilities import (ASSIGN_OWNER, CREATE_CONTACT, CREATE_TASK, READ_DEALS, READ_REPLIES, Connector,
+                            ConnectorError, NotSupported)
 
 
 class CRMError(ConnectorError):
@@ -109,6 +109,53 @@ class CRM(Connector, ABC):
         Writes: no.
         """
         raise NotSupported(f"the {self.name} connector cannot {READ_REPLIES.replace('_', ' ')}")
+
+    # -- bulk reads (optional to override; used by the look-back audit) ------------
+    def contacts_by_emails(self, emails: list[str]) -> dict[str, dict]:
+        """Many contacts by email address, in as few requests as the CRM allows.
+
+        Input: `emails`, any case.
+        Output: {lower-case email: contact dict} for the ones that exist; the rest are absent.
+        Errors: CRMError as for `owners`.
+        Writes: no.
+        The default asks one at a time with `contact_by_email`. Override it when the CRM
+        has a batch read.
+        """
+        out: dict[str, dict] = {}
+        for email in emails:
+            contact = self.contact_by_email(email)
+            if contact:
+                out[email.strip().lower()] = contact
+        return out
+
+    def first_replies(self, wanted: list[tuple[str, datetime]]) -> dict[str, dict]:
+        """The first logged reply for many contacts. Needs the capability `read_replies`.
+
+        Input: `wanted`, a list of (contact id, after) pairs; `after` is timezone-aware.
+        Output: {contact id: {"at": datetime, "kind": str}} for the contacts that have a
+                reply after their `after`; the rest are absent.
+        Errors: as for `first_reply`.
+        Writes: no.
+        The default asks one at a time with `first_reply`.
+        """
+        out: dict[str, dict] = {}
+        for contact_id, after in wanted:
+            reply = self.first_reply(contact_id, after)
+            if reply:
+                out[str(contact_id)] = reply
+        return out
+
+    def deals_for(self, contact_ids: list[str]) -> dict[str, list[dict]]:
+        """The deals linked to contacts. Needs the optional capability `read_deals`.
+
+        Input: `contact_ids`.
+        Output: {contact id: [{"id": str, "created_at": timezone-aware datetime or None,
+                "stage": str, "won": bool or None}]} for contacts that have deals.
+        Errors: MissingScope when the CRM refuses for lack of permission; CRMError
+                otherwise; NotSupported when the capability is not declared.
+        Writes: no.
+        """
+        raise NotSupported(f"the {self.name} connector cannot {READ_DEALS.replace('_', ' ')}")
 
     def record_url(self, contact_id: str) -> str | None:
         """A link to the contact in the CRM's own interface, or None. No request is made."""

@@ -123,9 +123,9 @@ def test_demo_short_shows_only_the_first_three_steps(capsys):
     assert run_demo(out.append, short=True) == 0
     text = "\n".join(out)
     assert " 1. Every write starts off" in text and " 2. Turn the rules on" in text and " 3. Approve the suggestion" in text
-    for later in (" 4. ", " 5. ", " 6. ", "Dexraflow scorecard", "dexraflow suggest apply", "dexraflow ask \""):
+    for later in (" 4. ", " 5. ", " 6. ", " 7. ", "Look-back audit", "Dexraflow scorecard", "dexraflow suggest apply", "dexraflow ask \""):
         assert later not in text, later
-    assert out[-1].endswith("`dexraflow demo` goes on to the scorecard, the suggestions and `ask`.")
+    assert out[-1].endswith("`dexraflow demo` goes on to the scorecard, the suggestions, `ask` and the look-back audit.")
     assert len(out) < 45                                                    # short enough for a recording
     assert cli.main(["demo", "--short"]) == 0
     printed = capsys.readouterr().out

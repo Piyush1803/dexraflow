@@ -5,14 +5,14 @@ import itertools
 from datetime import datetime
 
 from ..util import utcnow
-from ..capabilities import CRM_ALL
+from ..capabilities import CRM_ALL, READ_DEALS
 from .base import CRM, MissingScope, WriteRefused
 
 
 class MemoryCRM(CRM):
     name = "memory"
     status = "official"            # built in: used by the demo and the tests, not for real data
-    capabilities = CRM_ALL
+    capabilities = CRM_ALL | {READ_DEALS}
 
     def __init__(self, owners: dict[str, str] | None = None, account_id: str = "demo",
                  writes_allowed: bool = True, missing_scopes: tuple[str, ...] = ()):
@@ -22,6 +22,7 @@ class MemoryCRM(CRM):
         self.contacts: dict[str, dict] = {}
         self.engagements: dict[str, list[dict]] = {}
         self.tasks: dict[str, dict] = {}
+        self.deals: dict[str, list[dict]] = {}
         self.writes: list[tuple[str, str]] = []
         self._ids = itertools.count(1001)
 
@@ -40,9 +41,17 @@ class MemoryCRM(CRM):
     def add_reply(self, contact_id: str, kind: str, at: datetime) -> None:
         self.engagements.setdefault(str(contact_id), []).append({"kind": kind, "at": at})
 
+    def add_deal(self, contact_id: str, created_at: datetime, stage: str = "open", won: bool | None = None) -> str:
+        did = str(next(self._ids))
+        self.deals.setdefault(str(contact_id), []).append({"id": did, "created_at": created_at, "stage": stage, "won": won})
+        return did
+
     # -- reads ------------------------------------------------------------------
     def owners(self) -> dict[str, str]:
         return dict(self._owners)
+
+    def deals_for(self, contact_ids: list[str]) -> dict[str, list[dict]]:
+        return {str(c): [dict(d) for d in self.deals[str(c)]] for c in contact_ids if self.deals.get(str(c))}
 
     def contacts_created_between(self, since: datetime, until: datetime) -> list[dict]:
         return [dict(c) for c in self.contacts.values() if since <= c["created_at"] <= until]

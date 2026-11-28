@@ -8,22 +8,18 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- `dexraflow audit`: a read-only look back over the last 7 to 365 days (90 by default). It
+  shows how many demo requests reached the CRM, got an owner and got a reply, the count in
+  each leak class per form and per month, and what happened next to each leaked request.
+  It can write a one-page HTML report and a follow-up CSV, print totals only with
+  `--summary`, resume after an interruption, and store the audited requests as backfilled
+  history. Backfilled requests never trigger actions or messages.
+- Optional CRM reads used by the audit: contacts by email in bulk, first replies in bulk,
+  and the deals linked to a contact (capability `read_deals`). HubSpot implements them with
+  batch reads.
+- The first `dexraflow run` on a new install offers the audit once, and `dexraflow demo`
+  ends with a sample audit.
 - `dexraflow demo --short` shows only the first three steps, for the README recording.
-
-### Changed
-
-- The scorecard's "Reached the CRM" line says how many requests only reached it because
-  Dexraflow created the contact.
-- The scorecard's "Caught by Dexraflow" line states the requests caught, the actions done
-  and the actions waiting for approval, and "What Dexraflow did" has a total. An undone
-  action still counts as done and is shown as undone. Actions on requests older than the
-  period are counted on a line of their own.
-- A suggestion that names a rep states why, with the numbers. When no rep clearly stands
-  out, the suggestion leaves the rep open: `dexraflow suggest apply <id> <owner>`.
-- The demo says how many older sample requests the scorecard includes.
-
-### Added
-
 - A connector kit. Three documented interfaces (CRM connector, lead source, notifier), a
   reusable contract test suite for each that runs on a fake HTTP layer, and the commands
   `dexraflow connector new`, `check` and `list`. See CONNECTORS.md.
@@ -57,6 +53,15 @@ All notable changes to this project are recorded here. The format follows
 
 ### Changed
 
+- The scorecard's "Reached the CRM" line says how many requests only reached it because
+  Dexraflow created the contact.
+- The scorecard's "Caught by Dexraflow" line states the requests caught, the actions done
+  and the actions waiting for approval, and "What Dexraflow did" has a total. An undone
+  action still counts as done and is shown as undone. Actions on requests older than the
+  period are counted on a line of their own.
+- A suggestion that names a rep states why, with the numbers. When no rep clearly stands
+  out, the suggestion leaves the rep open: `dexraflow suggest apply <id> <owner>`.
+- The demo says how many older sample requests the scorecard includes.
 - Every outside call has a timeout and is retried on a rate limit or a temporary failure,
   waiting as long as the service's `Retry-After` header asks. A call that creates a record
   is repeated only when the service clearly did not act on it.

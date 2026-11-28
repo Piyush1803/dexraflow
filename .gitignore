@@ -9,6 +9,11 @@
 *.log.[0-9]
 *.history.jsonl
 rules.yaml.tmp
+*.audit
+*.audit-state.json*
+# audit outputs hold contact data
+report.html
+followup.csv
 
 # python
 __pycache__/

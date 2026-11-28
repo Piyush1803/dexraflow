@@ -68,6 +68,34 @@ def _live_leads(crm: MemoryCRM, source: MemorySource, now: datetime) -> None:
     crm.add_reply(cid, "call", ago(28))
 
 
+def _audit_world(now: datetime) -> tuple[MemoryCRM, MemorySource]:
+    """Ninety days of made-up demo requests, some of them lost in the usual places."""
+    crm, source = MemoryCRM(OWNERS), MemorySource()
+    for i in range(36):
+        at = (now - timedelta(days=3 + i * 2.4)).replace(minute=(7 * i) % 60, second=0, microsecond=0)
+        email, kind = f"prospect{i:02d}@example.com", i % 12
+        source.add(email, at, source="Contact sales form" if i % 3 == 0 else "Demo request form")
+        if kind == 0:
+            continue                                                    # never reached the CRM
+        owner = None if kind == 1 else ("101", "102", "103")[i % 3]
+        cid = crm.add_contact(email, at + timedelta(seconds=20), owner_id=owner)
+        if kind == 1 and i > 12:
+            crm.add_reply(cid, "call", at + timedelta(hours=6))         # nobody owned it, but someone called
+        elif kind == 3:
+            crm.add_deal(cid, at + timedelta(days=9))                   # no logged reply, yet a deal exists
+        elif kind == 4:
+            crm.contacts[cid]["owner_assigned_at"] = at + timedelta(hours=30)
+            crm.add_reply(cid, "email", at + timedelta(hours=32))
+        elif kind == 5:
+            crm.add_reply(cid, "email", at + timedelta(hours=5))
+        elif kind > 5:
+            crm.add_reply(cid, "email", at + timedelta(minutes=20))
+        if i == 7:
+            source.add(email, at + timedelta(days=1), source="Demo request form")   # the same person asked twice
+    source.add("qa.tester@example.com", now - timedelta(days=10))
+    return crm, source
+
+
 def run_demo(out: Callable[[str], None] = print, now: datetime | None = None, short: bool = False) -> int:
     """`short` stops after step 3 (report, act, approve and undo): the part the README recording shows."""
     now = now or datetime.now(timezone.utc)
@@ -121,7 +149,7 @@ def _demo(out: Callable[[str], None], now: datetime, tmp: Path, short: bool = Fa
     out(f"   Run again: {len(again['acted'])} new actions. Nothing is ever done twice.")
 
     if short:
-        out("\nThat is the short version. `dexraflow demo` goes on to the scorecard, the suggestions and `ask`.")
+        out("\nThat is the short version. `dexraflow demo` goes on to the scorecard, the suggestions, `ask` and the look-back audit.")
         return 0
 
     step(4, "The scorecard")
@@ -169,6 +197,16 @@ def _demo(out: Callable[[str], None], now: datetime, tmp: Path, short: bool = Fa
             out(f"   {result.message}")
             for problem in result.problems:
                 out(f"     - {problem}")
+
+    step(7, "Look-back audit: what was lost before Dexraflow was installed (read-only)")
+    out("   $ dexraflow audit --days 90")
+    from . import audit, audit_report
+    old_crm, old_source = _audit_world(now)
+    old_rules = {**load_rules(rules_path), "audit": {"exclude_emails": ["qa.tester@example.com"]}}
+    result = audit.run_audit(old_crm, [old_source], SqliteStorage(tmp / "audit.db"), old_rules, days=90, now=now,
+                             progress=lambda line: out("   " + line))
+    out("\n   " + audit_report.render(result).replace("\n", "\n   "))
+    out(f"\n   The audit made {len(old_crm.writes)} changes to the CRM and sent nothing.")
 
     out("\nThat is the whole flow. Next: connect your own HubSpot (see the README) and run `dexraflow run`.")
     out("It will only report until you turn a rule on.")
