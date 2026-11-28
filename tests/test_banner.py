@@ -177,3 +177,15 @@ def test_the_banner_comes_before_the_wizard(monkeypatch, tmp_path):
     text = "\n".join(visible(l) for l in out)
     assert text.index("Catches and fixes silent leaks") < text.index("Welcome to Dexraflow.")
     assert text.count("Catches and fixes silent leaks") == 2             # and again with the home screen
+
+
+def test_the_mark_sits_a_few_spaces_after_the_wordmark_and_the_frame_spans_the_width():
+    word_end = 2 + len(banner.wordmark()[0])                             # two columns of margin, then the wordmark
+    for columns in (200, 120, 100, 99, 80):
+        rows = [visible(r) for r in banner.lines(STATUS, columns=columns, mode="truecolor")]
+        assert len(rows[0]) == columns - 1 and rows[0].startswith("┌─") and rows[0].endswith("─┐")
+        closing = next(i for i, r in enumerate(rows) if r.startswith("└─"))
+        assert len(rows[closing]) == columns - 1 and all(len(r) == columns - 1 for r in rows[1:closing])
+        middle = rows[1 + (closing - 1) // 2]                            # a row through the middle of the tile
+        assert middle[word_end:word_end + banner.LOGO_GAP] == " " * banner.LOGO_GAP
+        assert middle[word_end + banner.LOGO_GAP] != " "                 # the tile starts right there, not at the right edge

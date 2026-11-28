@@ -41,6 +41,7 @@ SUBTITLE = "Command-line interface"
 HINT = "Type a number or a command name, or ? for help."     # the home screen says the same
 WIDE, MEDIUM = 100, 80                                 # the smallest width of each layout
 LOGO_WIDE, LOGO_MEDIUM = 20, 14                        # the mark's width in columns; it is half as many rows
+LOGO_GAP = 4                                           # spaces between the wordmark and the mark
 
 _state = {"enabled": True}
 
@@ -161,17 +162,19 @@ def cut(text: str, limit: int) -> str:
 
 # ---------------------------------------------------------------- the layouts
 def framed(mode: str, columns: int, logo_size: int, status: str | None) -> list[str]:
-    """Wide and medium: wordmark left, logo mark right, thin corner brackets as wide as the
-    terminal (one column short of it, so the terminal never wraps a line)."""
+    """Wide and medium: the wordmark, then the logo mark a few spaces after it, inside thin
+    corner brackets as wide as the terminal (one column short of it, so the terminal never
+    wraps a line)."""
     width = columns - 1
     words, logo = wordmark(), logo_lines(mode, logo_size)
-    gap = width - 4 - len(words[0]) - logo_size
+    gap = min(LOGO_GAP, width - 4 - len(words[0]) - logo_size)
+    after = width - 2 - len(words[0]) - gap - logo_size         # the rest of the row, up to the frame
     top_pad = (len(logo) - len(words)) // 2
     blank = " " * len(words[0])
     body = []
     for j, mark in enumerate(logo):
         w = words[j - top_pad] if 0 <= j - top_pad < len(words) else blank
-        body.append("  " + paint(w, WORDMARK, mode, bold=True) + " " * gap + mark + "  ")
+        body.append("  " + paint(w, WORDMARK, mode, bold=True) + " " * gap + mark + " " * after)
     if mode == "none":                                   # without the tile, its empty rows only add height
         body = [row for row in body if row.strip()]
     edge = lambda left, right: paint(left, MUTED, mode) + " " * (width - 4) + paint(right, MUTED, mode)   # noqa: E731

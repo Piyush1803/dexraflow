@@ -34,7 +34,10 @@ def find_repo(start: Path | None = None) -> Path:
         toml = folder / "pyproject.toml"
         if toml.exists() and (folder / "dexraflow").is_dir() and re.search(r'^name\s*=\s*"dexraflow"', toml.read_text(encoding="utf-8"), re.M):
             return folder
-    raise KitError("Run this inside a clone of the Dexraflow repository: git clone https://github.com/dexraflow/dexraflow.git")
+    err = KitError("Run this inside a clone of the Dexraflow repository: git clone https://github.com/dexraflow/dexraflow.git")
+    err.cause = "This command needs the Dexraflow repository because it reads the connector files."    # shown as the likely cause
+    err.fix = "Clone the repository with the command above, go into its folder, and run the command again."
+    raise err
 
 
 # ---------------------------------------------------------------- list
