@@ -23,6 +23,8 @@ SRC, OUT = ROOT / "docs" / "assets" / "src", ROOT / "docs" / "assets"
 IMAGES = [
     ("banner-light.png", "banner.html", "light", 800, 240, 2),
     ("banner-dark.png", "banner.html", "dark", 800, 240, 2),
+    ("how-it-works-light.png", "diagram.html", "light", 1080, 480, 2),
+    ("how-it-works-dark.png", "diagram.html", "dark", 1080, 480, 2),
 ]
 
 

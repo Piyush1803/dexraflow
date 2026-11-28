@@ -1,5 +1,4 @@
-<!-- TODO(team): add docs/assets/banner.png (the Dexraflow wordmark). The page reads well without it: the alt text stands in. -->
-<p align="center"><img src="docs/assets/banner.png" alt="Dexraflow"></p>
+<p align="center"><img src="docs/assets/banner-light.png" alt="Dexraflow"></p>
 
 <p align="center"><b>Catch and fix the demo requests nobody answered. Then improve your setup by asking in plain words.</b></p>
 
@@ -54,18 +53,18 @@ got no reply ([source](https://www.clay.com/blog/claygent-experiment-speed-to-le
 
 ## How it works
 
-```mermaid
-flowchart LR
-    IN["Form fills and webhook leads"] --> D["Detect<br>four checks"]
-    D --> A["Act<br>off, suggest or auto"]
-    A --> M["Measure<br>scorecard"]
-    M --> S["Suggest<br>rule changes from history, no AI"]
-    S --> R["rules.yaml"]
-    Q["Ask<br>rule changes in plain words"] --> R
-    R --> D
-    H[("Past demo requests in HubSpot")] -.-> U["Audit<br>read-only look-back"]
-    U -.->|"history, marked as backfilled"| M
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/how-it-works-dark.png">
+  <img src="docs/assets/how-it-works-light.png" width="1080" alt="How Dexraflow works. A teal bar labelled rules.yaml runs across the top. Below it, six tiles in a row: Form or webhook, Detect, Act, Measure, Suggest and Ask. Arrows run from each of the first five tiles to the next, and an amber dot marks a stuck request between Detect and Act. Lines run down from rules.yaml into Detect and Act, and up from Suggest and Ask into rules.yaml. Below a divider, drawn apart: Past requests feed the Audit, which reads only and changes nothing in your tools.">
+</picture>
+
+In words:
+
+- A demo request comes in from a form or a webhook.
+- **Detect** runs four checks on it; **Act** fixes or reports a stuck one (off, suggest or auto).
+- **Measure** keeps the scorecard; **Suggest** proposes rule changes from that history, without AI.
+- **Ask** changes the rules in plain words. Both change `rules.yaml`, which Detect and Act follow.
+- Apart from the loop, the **Audit** reads past requests once and changes nothing in your tools.
 
 A run (`dexraflow run`, every hour from cron or a scheduler you choose) detects stuck demo
 requests and acts on them as the rules say. The scorecard measures what happened, suggest

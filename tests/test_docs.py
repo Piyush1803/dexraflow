@@ -49,6 +49,17 @@ def test_every_command_in_the_readme_exists():
                                                    for sub in next(a for a in parser._actions if a.dest == "command").choices.values()), flag
 
 
+def test_the_readme_images_exist_have_alt_text_and_follow_the_colour_scheme():
+    readme = re.sub(r"<!--.*?-->", "", (ROOT / "README.md").read_text(encoding="utf-8"), flags=re.S)
+    assert "```mermaid" not in readme, "the diagram is the branded image, not Mermaid"
+    for target in re.findall(r'(?:src|srcset)="(?!https?://)([^"]+)"', readme):
+        assert (ROOT / target).exists(), f"the README shows {target}, which does not exist"
+    for img in re.findall(r"<img [^>]*>", readme):
+        assert re.search(r'alt="[^"]{2,}"', img), f"an image has no alt text: {img}"
+    pictures = re.findall(r"<picture>.*?</picture>", readme, re.S)
+    assert any("how-it-works-dark.png" in p and "prefers-color-scheme: dark" in p for p in pictures)
+
+
 def test_the_readme_code_blocks_and_folding_sections_close():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert readme.count("```") % 2 == 0, "a code block is not closed"
