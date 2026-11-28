@@ -138,11 +138,49 @@ def status(word: str, tone: str) -> str:
     return paint(word, tone, bold=tone == BAD)
 
 
+_EIGHTHS = " ▏▎▍▌▋▊▉"
+
+
 def bar(n: int, whole: int, width: int = 28) -> str:
-    """A bar for a funnel: '#' in plain text, a solid block in colour."""
-    filled = round(width * n / whole) if whole else 0
-    char = "█" if colour_on() else "#"
-    return char * filled + (" " * (width - filled))
+    """A bar `width` characters long at most, on one scale (`whole`): '#' in plain text, and
+    in colour solid blocks with an eighth-block end, so short differences still show."""
+    share = n / whole if whole else 0
+    if not colour_on():
+        filled = round(width * share)
+        return "#" * filled + " " * (width - filled)
+    eighths = round(width * 8 * share)
+    full, part = divmod(eighths, 8)
+    text = "█" * full + (_EIGHTHS[part] if part else "")
+    return text + " " * (width - len(text))
+
+
+class Progress:
+    """Progress while a command works. On a terminal: one dim line, rewritten in place and
+    cleared before the result prints. Otherwise (plain mode, a pipe, a file): one line each,
+    as before, through `out`."""
+
+    def __init__(self, out: Any = print, stream: Any = None):
+        self.out, self.stream = out, stream
+        self.live = on_terminal() and stream is None and out is print
+        self._shown = False
+
+    def __call__(self, text: str) -> None:
+        if not self.live:
+            self.out(text)
+            return
+        import shutil
+        limit = max(10, shutil.get_terminal_size((80, 24)).columns - 1)
+        line = text.strip()
+        line = line if len(line) <= limit else line[:limit - 1] + "…"
+        sys.stdout.write("\r\x1b[2K" + dim(line))
+        sys.stdout.flush()
+        self._shown = True
+
+    def clear(self) -> None:
+        if self.live and self._shown:
+            sys.stdout.write("\r\x1b[2K")
+            sys.stdout.flush()
+            self._shown = False
 
 
 def next_line(command: str, why: str = "") -> str:
@@ -161,11 +199,13 @@ def follow_up(title: str, lines: Iterable[str]) -> list[str]:
     return [rule, title] + lines + [rule]
 
 
-def result(verdict_text: str, tone: str, summary: list[str], *, summary_title: str = "Summary",
-           follow: tuple[str, list[str]] | None = None, details: list[str] | None = None, details_title: str = "Details",
-           next_command: str | None = None, next_why: str = "") -> list[str]:
-    """One result in the shape every command uses: verdict, summary, follow-up, details, next."""
-    out = [verdict(verdict_text, tone), "", heading(summary_title)] + summary
+def result(verdict_text: str, tone: str, summary: list[str], *, summary_title: str | None = "Summary",
+           note: list[str] | None = None, follow: tuple[str, list[str]] | None = None, details: list[str] | None = None,
+           details_title: str = "Details", next_command: str | None = None, next_why: str = "") -> list[str]:
+    """One result in the shape every command uses: verdict (with an optional dim note under
+    it), summary, follow-up, details, next. No summary title when `summary_title` is None."""
+    out = [verdict(verdict_text, tone)] + [dim(n) for n in note or []] + [""]
+    out += ([heading(summary_title)] if summary_title else []) + summary
     if follow and follow[1]:
         out += [""] + follow_up(*follow)
     if details:

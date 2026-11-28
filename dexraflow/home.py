@@ -27,7 +27,7 @@ MENU: list[tuple[str, str, str, list[str]]] = [        # (name, description, lab
     ("demo", "The whole flow on made-up data", READ_ONLY, ["demo"]),
     ("audit", "Look back 90 days at what was lost", READ_ONLY, ["audit"]),
     ("run", "Dry run: what Dexraflow would do now", READ_ONLY, ["run", "--dry-run"]),
-    ("scorecard", "How requests did over the last 7 days", READ_ONLY, ["scorecard"]),
+    ("scorecard", "How requests did in the last 7 days", READ_ONLY, ["scorecard"]),
     ("suggest", "Rule changes found in your history (no AI)", READ_ONLY, ["suggest"]),
     ("ask", "Change the rules in plain words (AI)", CHANGES, ["ask"]),
     ("doctor", "Check the setup", READ_ONLY, ["doctor"]),

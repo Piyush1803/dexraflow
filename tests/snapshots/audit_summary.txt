@@ -1,13 +1,10 @@
 7 of 36 real requests look lost: they leaked and show no further activity.
+38 submissions, 37 people, 1 internal or test address left out, 36 real requests.
 
-Dexraflow look-back audit, last 90 days
-  38 submissions, 37 people, 1 internal or test address left out, 36 real requests.
-
-  Submissions       38  ############################
-  Real people       36  ###########################
-  In the CRM        33  ########################      92%
-  Got an owner      30  ######################        83%
-  Got a reply       26  ###################           72%
+  Real people   ############################     36  100%
+  In the CRM    ##########################       33   92%
+  Got an owner  #######################          30   83%
+  Got a reply   ####################             26   72%
 
 ----------------------------------------
 Worth following up now (newest first)

@@ -179,21 +179,28 @@ def audit_files() -> tuple[Path, Path]:
 def cmd_audit(crm: Any, sources: list, storage: Storage, rules: dict, *, days: int = 90, html: str | None = None,
               csv: str | None = None, summary: bool = False, fresh: bool = False, exclude_domain: list[str] | None = None,
               deal_rate: str | None = None, deal_value: float | None = None, save: bool = True,
-              state_path: Path | None = None, out: Out = print) -> int:
+              state_path: Path | None = None, details: bool = False, out: Out = print) -> int:
     from . import audit, audit_report
+    progress = ui.Progress(out)
     try:
         rate = audit.parse_rate(deal_rate)
         audit.value_estimate({"totals": {"trace": {"lost": 0}}}, rate, deal_value)      # refuse a half-given estimate before reading
-        out("Look-back audit, read-only: nothing is changed in your tools; "
+        out(f"Look-back audit of the last {audit.check_days(days)} days, read-only: nothing is changed in your tools; "
             + ("a local history file is kept." if save else "nothing is stored on this machine either."))
         result = audit.run_audit(crm, sources, storage, rules, days=days, state_path=state_path, fresh=fresh,
-                                 extra_domains=exclude_domain, save=save, progress=out)
+                                 extra_domains=exclude_domain, save=save, progress=progress)
         estimate = audit.value_estimate(result, rate, deal_value)
     except audit.AuditError as e:
+        progress.clear()
         out(f"dexraflow: {e}")
         return 1
+    except KeyboardInterrupt:
+        progress.clear()
+        out("Stopped. You can run the same command again; it continues where it stopped.")
+        return 130
+    progress.clear()
     out("")
-    out(audit_report.render(result, estimate, names=not summary, with_next=False))
+    out(audit_report.render(result, estimate, names=not summary, with_next=False, details=details))
     if html:
         audit_report.write_html(result, html, estimate)
         out(f"\nWrote {html}. It contains contact data: keep it on your machine.")
@@ -397,6 +404,7 @@ def _parser() -> argparse.ArgumentParser:
     au.add_argument("--deal-value", type=float, metavar="AMOUNT", help="your average deal value (for an estimate)")
     au.add_argument("--fresh", action="store_true", help="start again instead of continuing an interrupted audit")
     au.add_argument("--no-save", action="store_true", help="do not store the audited requests as history")
+    au.add_argument("--details", action="store_true", help="show every row and table, including the empty ones")
     add("suggest", "rule changes proposed from your history").add_argument("args", nargs="*")
     add("ask", "change the rules in plain words").add_argument("words", nargs="*")
     k = add("connector", "list connectors, scaffold a new one, or check one against its contract")
@@ -465,6 +473,7 @@ def _dispatch(a: argparse.Namespace) -> int:
         with RunLock(storage.lock_path()):   # the audit stores history, so it does not overlap with a run
             code = cmd_audit(get_crm(os.environ.get("DEXRAFLOW_CRM") or "hubspot"), get_sources(rules.get("sources") or []),
                              storage, rules, days=a.days, html=a.html, csv=a.csv, summary=a.summary, fresh=a.fresh,
+                             details=a.details,
                              exclude_domain=a.exclude_domain, deal_rate=a.deal_rate, deal_value=a.deal_value,
                              save=not a.no_save, state_path=state)
         if code == 0:

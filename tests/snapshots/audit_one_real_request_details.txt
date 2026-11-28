@@ -1,0 +1,47 @@
+1 of 1 real request looks lost: it leaked and shows no further activity.
+6 submissions, 5 people, 4 internal or test addresses left out, 1 real request.
+
+  Real people   ############################      1  100%
+  In the CRM                                      0    0%
+  Got an owner                                    0    0%
+  Got a reply                                     0    0%
+
+----------------------------------------
+Worth following up now (newest first)
+  2026-11-01  ada.example@example.com              waiting 23 days   create the contact, then reply
+----------------------------------------
+
+Details
+What went wrong (each request counted once)
+  Never became a contact               1
+  Contact with no owner                0
+  No logged reply                      0
+  Owner assigned late                  0
+  Reply later than the reply window    0
+  Answered in time                     0
+  Too recent to judge                  0
+
+What happened next to that 1 request
+  Later became a deal                  0
+  Contacted another way or late        0
+  No further activity: likely lost     1
+
+By form                   people  in CRM   owner   reply  leaked   lost
+  Demo request form            1       0       0       0       1      1
+
+By month                  people  in CRM   owner   reply  leaked   lost
+  2026-11                      1       0       0       0       1      1
+
+COVERAGE
+  Period: 25 Oct 2026 to 24 Nov 2026 (30 days).
+  Forms included: Demo request form
+  Each person is counted once, from their first request in the period. 0 repeat submissions were collapsed.
+  Excluded as internal or test addresses: 4 (domains: example.org).
+  What the audit cannot see:
+    - Submissions HubSpot blocked as spam. They are not available through the API, and HubSpot deletes them after 90 days.
+    - Replies made outside the CRM and never logged. They look like no reply.
+    - Leads from forms or tools that are not connected. They are not counted.
+
+Stored 1 request as history (marked as backfilled). Dexraflow never acts on it.
+
+Next: dexraflow audit --csv followup.csv  (write the request worth following up to a file; it contains contact data)

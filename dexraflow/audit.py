@@ -191,8 +191,7 @@ def collect(crm: CRM, sources: list, storage: Storage, rules: dict, days: int = 
     emails = sorted({s["email"].strip().lower() for s in submissions})
     calls, minutes = estimate(ro, len(emails))
     progress(f"{ui.plural(len(submissions), 'submission')} from {ui.plural(len(emails), 'person', 'people')}. "
-             f"Next: about {ui.plural(calls, 'request')} to the CRM, roughly {ui.plural(minutes, 'minute')}. "
-             "You can stop and run the same command again; it continues where it stopped.")
+             f"Next: about {ui.plural(calls, 'request')} to the CRM, roughly {ui.plural(minutes, 'minute')}.")
 
     # 2. owners and contacts
     owners = state.get("owners")
