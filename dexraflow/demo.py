@@ -187,7 +187,7 @@ def _demo(out: Callable[[str], None], now: datetime, tmp: Path, short: bool = Fa
         steps += ["4. The scorecard", "5. Suggest: patterns in the history, with plain code", "6. Ask: change the rules in plain words",
                   "7. Look-back audit: what was lost before Dexraflow was installed"]
     for line in ui.result("A walk-through on made-up data: five new demo requests, four of them stuck.", ui.INFO,
-                          ["  DEXRAFLOW DEMO: made-up data, no accounts, no keys, nothing leaves this machine.",
+                          ["  Dexraflow demo: made-up data, no accounts, no keys, nothing leaves this machine.",
                            "  Five demo requests just came in. Four of them are stuck in different places.", ""]
                           + [f"  {s}" for s in steps], summary_title="What you will see"):
         out(line)

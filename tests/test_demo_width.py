@@ -78,3 +78,9 @@ def test_slack_markup_becomes_plain_words():
         "It now belongs to Riley Example. To undo: `dexraflow undo 2`"
     assert demo.slack_text("<@U0123ABCD> see <https://app.hubspot.com/x|ada@example.com>") == "@U0123ABCD see ada@example.com"
     assert demo.slack_text("2 * 3 and a*b stay") == "2 * 3 and a*b stay"
+
+
+def test_the_opening_line_is_in_sentence_case():
+    lines = lines_of(None, short=True)
+    assert "  Dexraflow demo: made-up data, no accounts, no keys, nothing leaves this machine." in lines
+    assert not any("DEXRAFLOW" in l for l in lines)                    # the brand: never all capitals
