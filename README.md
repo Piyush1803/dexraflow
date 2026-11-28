@@ -177,8 +177,8 @@ words, and a look back at what was lost before Dexraflow was installed.
    You can also copy `.env.example` to `.env` and fill it in by hand. Leave
    `ALLOWED_WRITE_PORTALS` empty for now.
 
-3. **Copy `rules.yaml`** from this repository and put your demo form's id under
-   `hubspot_form_ids`. Set `timezone` to your team's time zone.
+3. **Create `rules.yaml`** with `dexraflow rules init` (or copy it from this repository), then
+   put your demo form's id under `hubspot_form_ids`. Set `timezone` to your team's time zone.
 
 4. **Check the setup.** This is read-only: it creates, changes and sends nothing.
 
@@ -219,6 +219,7 @@ Add `SLACK_WEBHOOK_URL` to get messages in Slack. Without it they are printed in
 | `dexraflow ask "..."` | Changes the rules in plain words | No (it changes `rules.yaml` after you say yes) |
 | `dexraflow connector list` | The connectors and their status | No |
 | `dexraflow report-bug` | A summary that is safe to paste into an issue | No |
+| `dexraflow rules init` | Writes the default `rules.yaml` to this folder; never overwrites one | No |
 
 Each result starts with a one-sentence verdict, then a short summary, the requests worth
 following up, the details, and a "Next:" line with the most useful command to run now.

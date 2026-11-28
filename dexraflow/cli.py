@@ -14,6 +14,7 @@
   dexraflow connector new <name> --type crm|source|notifier
   dexraflow connector check <name>
   dexraflow report-bug           a summary that is safe to paste into an issue
+  dexraflow rules init           write the default rules.yaml to this folder (never overwrites one)
 
 Add --debug to any command to see the technical details of an error (secrets stay masked),
 --plain for plain text without colour, and --mask to hide the middle of email addresses.
@@ -39,7 +40,7 @@ from . import ask as asklib
 from . import errors, logs, ui
 from . import rules_schema as schema
 from . import rulesfile
-from .config import db_path, load_rules, rules_path
+from .config import db_path, init_rules, load_rules, no_rules, rules_path
 from .crm import get_crm
 from .engine import ActionError, Context, Engine
 from .lock import RunLock
@@ -341,6 +342,19 @@ def cmd_ask(words: list[str], *, provider_factory: Callable[[], Provider], owner
     return 0
 
 
+# ---------------------------------------------------------------- rules init
+def cmd_rules_init(out: Out = print) -> int:
+    """`dexraflow rules init`: write the packaged default rules.yaml to the current folder."""
+    try:
+        target = init_rules()
+    except FileExistsError:
+        out("rules.yaml is already here, so it was left as it is. Nothing was written.")
+        return 1
+    out(f"Wrote {target.name} to this folder. Every action in it is off, so a run only reports until you turn one on.")
+    out(ui.next_line("dexraflow doctor", "after listing your demo forms under hubspot_form_ids and setting timezone"))
+    return 0
+
+
 # ---------------------------------------------------------------- entry point
 def start_run(dry_run: bool, out: Out = print) -> int:
     """`dexraflow run`: the setup checks first, then the list of limits, then the run itself."""
@@ -412,6 +426,8 @@ def _parser() -> argparse.ArgumentParser:
     k.add_argument("name", nargs="?")
     k.add_argument("--type", dest="kind", choices=["crm", "source", "notifier"])
     add("report-bug", "print a summary that is safe to paste into an issue")
+    rl = add("rules", "create the rules file")
+    rl.add_argument("action", choices=["init"], help="init: write the default rules.yaml to this folder")
     return ap
 
 
@@ -441,6 +457,8 @@ def _dispatch(a: argparse.Namespace) -> int:
     if a.command == "report-bug":
         from . import bugreport
         return bugreport.run()
+    if a.command == "rules":
+        return cmd_rules_init()
     if a.command == "connector":
         from . import connector_kit as kit
         if a.action == "list":
@@ -464,7 +482,7 @@ def _dispatch(a: argparse.Namespace) -> int:
     if a.command == "ask" and a.words == ["undo"]:
         return cmd_ask(a.words, provider_factory=get_provider, owners={}, path=path)
     if a.command in ("suggest", "ask") and not path.exists():
-        print(f"{path} was not found. Copy rules.yaml from the repository first.")
+        print(no_rules(path))
         return 1
     if a.command == "audit":
         rules = load_rules(path)            # no notifier is built: the audit never sends anything

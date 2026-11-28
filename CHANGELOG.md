@@ -6,6 +6,11 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `dexraflow rules init` writes the packaged default `rules.yaml` to the current folder, and
+  never overwrites one that is there.
+
 ### Changed
 
 - The welcome banner follows the terminal's width, read each time it is drawn: the full
@@ -23,6 +28,8 @@ All notable changes to this project are recorded here. The format follows
 - The audit's follow-up list says how long each request has waited and what to do next,
   instead of repeating the reason. The audit header names the period it covers.
 - The home menu says the scorecard covers "the last 7 days" in those words.
+- `suggest`, `ask` and `doctor` say the same thing when there is no rules file: create one
+  with `dexraflow rules init`, or copy rules.yaml from the repository.
 
 ## [0.2.0] - 2026-11-28
 

@@ -30,7 +30,8 @@ import requests
 
 from . import http as transport
 from . import ui
-from .config import RULES_DEFAULTS, allowed_write_accounts, check_rules, db_path, load_rules, rules_path, settings_in_file
+from .config import (CREATE_RULES, RULES_DEFAULTS, allowed_write_accounts, check_rules, db_path, load_rules, no_rules,
+                     rules_path, settings_in_file)
 from .errors import CATALOG, TROUBLESHOOTING, mask
 
 PASS, WARN, FAIL = "pass", "warn", "fail"
@@ -101,9 +102,9 @@ def check_python(f: Facts) -> None:
 def check_rules_file(f: Facts) -> None:
     path = rules_path()
     if not path.exists():
-        _line(f, WARN, "Rules file", f"{path} was not found, so the built-in defaults are used and every action is off.",
+        _line(f, WARN, "Rules file", no_rules(path).split(". ")[0] + ". The built-in defaults are used, so every action is off.",
               cause="No rules file is in this folder, and DEXRAFLOW_RULES does not point to one.",
-              fix="Copy rules.yaml from the repository into this folder to change the rules.")
+              fix=CREATE_RULES)
         f.rules = load_rules(path)
         return
     found = check_rules(path)
