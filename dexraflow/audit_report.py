@@ -21,6 +21,7 @@ def coverage(result: dict) -> list[str]:
     """What the audit covered and what it cannot see. Shown in every output."""
     lines = [f"Period: {result['since']:%d %b %Y} to {result['until']:%d %b %Y} ({result['days']} days).",
              "Forms included: " + (", ".join(result["forms"]) if result["forms"] else "none"),
+             *(f"  {note}" for note in result.get("form_notes") or []),
              f"Each person is counted once, from their first request in the period. {result['totals']['repeats']} repeat "
              "submission(s) were collapsed.",
              f"Excluded as internal or test addresses: {result['excluded']}"

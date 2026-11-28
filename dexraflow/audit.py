@@ -39,7 +39,7 @@ CLASS_WORDS = {
 }
 TRACE_WORDS = {"deal": "later became a deal", "contacted": "contacted another way or late", "lost": "no further activity"}
 READ_METHODS = ("owners", "contacts_created_between", "contact_by_email", "contact_by_id", "contacts_by_emails",
-                "first_reply", "first_replies", "deals_for", "record_url", "form_submissions", "supports", "missing")
+                "first_reply", "first_replies", "deals_for", "record_url", "form_submissions", "form_name", "supports", "missing")
 Progress = Callable[[str], None]
 
 
@@ -138,6 +138,15 @@ def estimate(crm: Any, people: int) -> tuple[int, int]:
     return calls, max(1, math.ceil(calls * 0.5 / 60))
 
 
+def _label(src: Any, part: str, ctx: Any) -> str:
+    """How a source names one of its pieces. A source written before labels could read
+    anything takes no `ctx`."""
+    try:
+        return src.part_label(part, ctx)
+    except TypeError:
+        return src.part_label(part)
+
+
 def collect(crm: CRM, sources: list, storage: Storage, rules: dict, days: int = DEFAULT_DAYS, now: datetime | None = None,
             state_path: Path | None = None, fresh: bool = False, progress: Progress = lambda s: None) -> dict:
     """Read everything the audit needs. Returns {"since", "until", "submissions", "contacts",
@@ -167,7 +176,7 @@ def collect(crm: CRM, sources: list, storage: Storage, rules: dict, days: int = 
             state.put(key, got)
         submissions += got
         if not got:
-            empty.append(src.part_label(part))
+            empty.append(_label(src, part, ctx))
         progress(f"  form {n} of {len(parts)}: {len(got)} submission(s)")
     emails = sorted({s["email"].strip().lower() for s in submissions})
     calls, minutes = estimate(ro, len(emails))
@@ -232,6 +241,7 @@ def collect(crm: CRM, sources: list, storage: Storage, rules: dict, days: int = 
     result = {"since": since, "until": until, "days": days, "account_id": str(crm.account_id), "submissions": submissions,
               "contacts": contacts, "owners": owners, "replies": replies, "deals": deals, "limits": limits,
               "forms": sorted({s["form"] for s in submissions} | {f"{label} (no submissions)" for label in empty}),
+              "form_notes": [note for src in sources for note in (getattr(src, "notes", None) or [])],
               "connected": [f"{s.name}:{p}" for s, p in parts], "url": ro.record_url, "state": state}
     return result
 
@@ -309,7 +319,7 @@ def classify(data: dict, cfg: dict) -> dict:
         return {k: counts(v) for k, v in sorted(groups.items())}
 
     return {"since": data["since"], "until": until, "days": data["days"], "account_id": data["account_id"],
-            "forms": data["forms"], "connected": data["connected"], "limits": data["limits"], "settings": cfg,
+            "forms": data["forms"], "form_notes": data.get("form_notes") or [], "connected": data["connected"], "limits": data["limits"], "settings": cfg,
             "submissions_read": len(data["submissions"]), "excluded": excluded, "totals": counts(records),
             "by_form": group(lambda r: r["form"]), "by_month": group(lambda r: r["submitted_at"].strftime("%Y-%m")),
             "records": records}
