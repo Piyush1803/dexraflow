@@ -6,11 +6,13 @@ fictional and every address ends in example.com.
 """
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import sys
 import tempfile
 import textwrap
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable
@@ -153,15 +155,87 @@ def _audit_world(now: datetime) -> tuple[MemoryCRM, MemorySource]:
     return crm, source
 
 
+# ---------------------------------------------------------------- pacing, for a terminal and a screen recording
+HEADER = "\n" + "=" * 72
+COMMAND = re.compile(r"^(\s*)\$ (dexraflow .*)$")
+STEP_LINE = re.compile(r"^\s+(would |action \d+ )")
+
+
+def should_pace(no_delay: bool = False) -> bool:
+    """Pace the demo only in an interactive terminal: never for a pipe or a file, with --plain,
+    with --no-delay, or when DEXRAFLOW_NO_DELAY is set."""
+    if no_delay or os.environ.get("DEXRAFLOW_NO_DELAY") or not ui.on_terminal():
+        return False
+    try:
+        return sys.stdout.isatty()
+    except (AttributeError, ValueError):
+        return False
+
+
+def _stdout_write(text: str) -> None:
+    sys.stdout.write(text)
+    sys.stdout.flush()
+
+
+class Pacer:
+    """Prints what the demo says, with pauses that make it read like the product at work:
+    a pause after each section header, a short one before each would/action line, a longer one
+    before each [slack] message (a message arriving), and `$ dexraflow ...` commands typed out
+    a character at a time. The text is exactly what an unpaced demo prints. `sleep` is the one
+    delay function, so the tests replace it and never wait."""
+    AFTER_HEADER, BEFORE_LINE, BEFORE_MESSAGE, PER_KEY, AFTER_COMMAND = 1.0, 0.3, 0.8, 0.025, 0.4
+
+    def __init__(self, out: Callable[[str], None], sleep: Callable[[float], None] = time.sleep,
+                 write: Callable[[str], None] = _stdout_write):
+        self.out, self.sleep, self.write = out, sleep, write
+        self.mid_line = False                 # a command is half typed: Ctrl-C then ends the line first
+
+    def __call__(self, text: str = "") -> None:
+        text = str(text)
+        if text.startswith(HEADER):
+            self.out(text)
+            self.sleep(self.AFTER_HEADER)
+            return
+        lead = text[:len(text) - len(text.lstrip("\n"))]
+        command = COMMAND.match(text[len(lead):])
+        if command:
+            for _ in lead:
+                self.out("")
+            self.type(command.group(1) + "$ ", command.group(2))
+            return
+        if text.startswith(SLACK_PREFIX):
+            self.sleep(self.BEFORE_MESSAGE)
+        elif STEP_LINE.match(text):
+            self.sleep(self.BEFORE_LINE)
+        self.out(text)
+
+    def type(self, prompt: str, command: str) -> None:
+        self.write(prompt)
+        self.mid_line = True
+        for ch in command:
+            self.sleep(self.PER_KEY)
+            self.write(ch)
+        self.write("\n")
+        self.mid_line = False
+        self.sleep(self.AFTER_COMMAND)
+
+
 def run_demo(out: Callable[[str], None] = print, now: datetime | None = None, short: bool = False,
-             width: int | None = None) -> int:
+             width: int | None = None, pace: bool = False, sleep: Callable[[float], None] = time.sleep,
+             write: Callable[[str], None] = _stdout_write) -> int:
     """`short` stops after step 3 (report, act, approve and undo): the part the README recording shows.
-    `width`: wrap every line to fit a terminal that many columns wide (None: whole lines)."""
+    `width`: wrap every line to fit a terminal that many columns wide (None: whole lines).
+    `pace`: unfold step by step (see Pacer); `sleep` and `write` are for the tests."""
     now = now or datetime.now(timezone.utc)
     out = fitted(out, width)
+    pacer = Pacer(out, sleep, write) if pace else None
     tmp = Path(tempfile.mkdtemp(prefix="dexraflow-demo-"))
     try:
-        return _demo(out, now, tmp, short)
+        return _demo(pacer or out, now, tmp, short)
+    except KeyboardInterrupt:
+        if pacer and pacer.mid_line:
+            write("\n")                       # end the half-typed command before "Stopped."
+        raise
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

@@ -8,6 +8,10 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- `dexraflow demo` unfolds step by step in a terminal, so a screen recording shows it working:
+  a pause after each section, actions and Slack messages one by one, and commands typed out.
+  A pipe, a file, `--plain`, `--no-delay` or `DEXRAFLOW_NO_DELAY` print it all at once, with
+  the same text.
 - Slack messages tag the rep they are about (an owner assigned, a reminder sent, a lead
   reassigned by an escalation) when the optional `slack_user_ids` in rules.yaml maps the
   HubSpot owner id to a Slack user id; without a mapping they name the rep as before.
