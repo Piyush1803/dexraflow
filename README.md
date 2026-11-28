@@ -22,3 +22,15 @@ logged reply, and fixes or reports the ones that got stuck.<br>
 **Who it is for:** teams that take demo requests through HubSpot forms, or through any tool that
 can send a webhook, and reply from HubSpot.<br>
 **Status:** developer preview, version 0.3.0. It runs on your own machine.
+
+## Contents
+
+- [The problem](#the-problem)
+
+## The problem
+
+Someone fills in your demo form, and then nothing happens. The form fill never becomes a
+contact, the contact never gets an owner, or the owner never replies. Every tool involved
+still reports that it is working, so nobody notices until the lead has gone cold. In a
+third-party study, Clay's September 2026 test of 6,346 demo forms found that about two-thirds
+got no reply ([source](https://www.clay.com/blog/claygent-experiment-speed-to-lead)).
