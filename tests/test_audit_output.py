@@ -128,7 +128,9 @@ def test_details_shows_empty_rows_and_one_row_tables(world):
 
 def test_the_funnel_starts_at_real_people_on_one_scale(tmp_path):
     result, _ = demo_audit(tmp_path)
-    rows = audit_report.funnel_lines(result)
+    lines = audit_report.funnel_lines(result)
+    assert lines[1::2] == ["", "", ""], "a blank line separates the bars, so full-width bars do not merge"
+    rows = lines[0::2]
     assert [r.split()[0:2] for r in rows] == [["Real", "people"], ["In", "the"], ["Got", "an"], ["Got", "a"]]
     t = result["totals"]
     for row, n in zip(rows, (t["people"], t["reached_crm"], t["got_owner"], t["got_reply"])):
