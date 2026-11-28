@@ -18,3 +18,4 @@
 - [ ] Commit messages follow Conventional Commits (see `CONTRIBUTING.md`)
 - [ ] No secrets, real email addresses or account ids in the diff
 - [ ] No lead or contact data can reach an AI model through this change
+- [ ] No real lead or contact data in this change
