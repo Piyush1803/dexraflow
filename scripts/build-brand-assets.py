@@ -25,6 +25,7 @@ IMAGES = [
     ("banner-dark.png", "banner.html", "dark", 800, 240, 2),
     ("how-it-works-light.png", "diagram.html", "light", 1080, 480, 2),
     ("how-it-works-dark.png", "diagram.html", "dark", 1080, 480, 2),
+    ("social-preview.png", "social-preview.html", "light", 1280, 640, 1),
 ]
 
 
