@@ -520,3 +520,9 @@ Form fills HubSpot filed as spam, replies made outside the CRM and never logged,
 forms or tools that are not connected. Every report says so in its coverage.
 
 </details>
+
+---
+
+<!-- TODO(team): confirm the exact wording of the sentence about the name and logo. -->
+The code is [MIT licensed](LICENSE). The Dexraflow name and logo are not covered by that licence: you may use them
+to refer to this project, but not to suggest that a fork is the official one. See [docs/brand.md](docs/brand.md).
