@@ -123,6 +123,26 @@ def test_escalate_in_suggest_mode_says_the_manager_was_told_and_the_reassignment
     assert world.crm.contact_by_email("late@example.com")["owner_id"] == "11"
 
 
+def test_escalate_in_suggest_mode_with_one_rep_tells_the_manager_at_once_and_waits_for_nothing(world):
+    world.rules.update(rotation_owner_ids=["11"], fallback_owner_id=None)     # one rep: nobody to reassign to
+    world.rules["actions"].update(escalate="suggest", remind_owner="off")
+    world.lead("late@example.com", 200, owner="11")
+    out = []
+    engine = world.engine()
+    engine.run = lambda dry_run=False: world.run()
+    cli.cmd_run(engine, False, out.append)
+    text = "\n".join(out)
+    (said,) = [s for s in world.said if "Manager told" in s]                 # the manager message went out at once
+    assert said.startswith("Manager told; no other rep to reassign to. <@MGR> late@example.com")
+    assert "nothing waits for your approval" in said
+    assert re.search(r"Waiting for your approval\s+0\b", text) and re.search(r"Done by this run\s+1\b", text)
+    assert "waits for your approval" not in text.replace("Waiting for your approval", "")
+    assert "dexraflow apply" not in text and "[applied] late@example.com: Manager told; no other rep to reassign to" in text
+    (row,) = world.storage.list_actions()
+    assert row["status"] == "applied" and row["after_value"]["owner_id"] is None
+    assert world.crm.contact_by_email("late@example.com")["owner_id"] == "11"   # nothing changed in the CRM
+
+
 # ---------------------------------------------------------------- 6: one undo
 def test_suggest_undo_and_ask_undo_share_one_history_and_take_a_number(tmp_path):
     path = tmp_path / "rules.yaml"

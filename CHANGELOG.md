@@ -40,6 +40,8 @@ All notable changes to this project are recorded here. The format follows
 - The setup check passes Python 3.10 to 3.12, the versions the tests run on, and warns on a
   newer one instead of calling it supported.
 - An escalation waiting for approval says "Manager told; reassignment waits for your approval".
+- With no other rep to reassign to, an escalation says "Manager told; no other rep to reassign to":
+  the message goes out at once and nothing waits for approval.
 - CI runs on Linux only, with Python 3.12 for draft pull requests and 3.10 to 3.12 for pull
   requests ready for review and for main; macOS and Windows run when the workflow is started
   by hand. A newer commit cancels the older run, pip downloads are cached, and a change to
