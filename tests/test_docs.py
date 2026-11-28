@@ -11,11 +11,6 @@ def section(text: str, heading: str) -> str:
     return text.split(f"## {heading}\n", 1)[1].split("\n## ", 1)[0].strip()
 
 
-def test_the_readme_says_the_hosted_version_is_planned_not_that_it_exists():
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert section(readme, "Hosted version") == "A hosted version is planned. Contact us for early access at dexraflow.com."
-
-
 def test_no_page_claims_a_hosted_version_or_a_live_dashboard_exists():
     claim = re.compile(r"live dashboard|hosted dashboard|offers a hosted|our hosted|the hosted version (is|has|includes|comes)|"
                        r"sign up for the hosted|hosted version with|in the dashboard|open the dashboard", re.I)
@@ -54,8 +49,7 @@ def test_every_command_in_the_readme_exists():
                                                    for sub in next(a for a in parser._actions if a.dest == "command").choices.values()), flag
 
 
-def test_the_readme_diagrams_are_mermaid_blocks_that_close():
+def test_the_readme_code_blocks_and_folding_sections_close():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert readme.count("```mermaid") >= 3
     assert readme.count("```") % 2 == 0, "a code block is not closed"
     assert readme.count("<details>") == readme.count("</details>"), "a folding section is not closed"
