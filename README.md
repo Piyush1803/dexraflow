@@ -206,8 +206,7 @@ See [ROADMAP.md](ROADMAP.md).
 
 ## Hosted version
 
-If you would rather not run this yourself, Dexraflow offers a hosted version with a live
-dashboard and scheduled checks. See [dexraflow.com](https://www.dexraflow.com).
+A hosted version is planned. Contact us for early access at dexraflow.com.
 
 ## Contributing and licence
 
