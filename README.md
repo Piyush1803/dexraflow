@@ -37,6 +37,7 @@ can send a webhook, and reply from HubSpot.<br>
 - [What works today](#what-works-today)
 - [What is planned](#what-is-planned)
 - [Install and first run](#install-and-first-run)
+- [Reference](#reference)
 
 ## The problem
 
@@ -282,3 +283,131 @@ The HubSpot key needs these scopes (from the code's own checks and calls):
 | Reading logged emails (optional; without it, an email reply can look like no reply) | `sales-email-read` |
 | The audit telling which lost requests later became a deal (optional) | `crm.objects.deals.read` |
 | Writes: create a contact, assign an owner, create a task (only when a rule is on) | `crm.objects.contacts.write` |
+
+## Reference
+
+<details>
+<summary><b>Commands, flags and exit codes</b></summary>
+
+| Command | Flags | What it does |
+|---|---|---|
+| `dexraflow` | | The home screen; the setup wizard when there is no `.env`. Only in a terminal. |
+| `dexraflow demo` | `--short` | The whole flow on made-up data, or only its first three steps. |
+| `dexraflow doctor` | `--send-test` | The setup check. Read-only, except one Slack test message with `--send-test`. |
+| `dexraflow run` | `--dry-run` | Follow demo requests and act on the stuck ones. |
+| `dexraflow apply <id>` | `--force` | Do a suggested, blocked or failed action. `--force` retries one that was interrupted, after you checked the record. |
+| `dexraflow undo <id>` | | Put back the previous owner. |
+| `dexraflow scorecard` | `--days N` (7), `--json` | What happened over the last days. |
+| `dexraflow audit` | `--days N` (90), `--html FILE`, `--csv FILE`, `--summary`, `--exclude-domain DOMAIN`, `--deal-rate RATE`, `--deal-value AMOUNT`, `--fresh`, `--no-save`, `--details` | The read-only look-back. |
+| `dexraflow suggest` | `list`, `apply <id> [owner]`, `undo [n]`, `history` | Rule changes from your history, without AI. |
+| `dexraflow ask "<request>"` | `undo` | Rule changes in plain words. |
+| `dexraflow connector list` | | The connectors and their status. |
+| `dexraflow connector new <name>` | `--type crm\|source\|notifier` | Scaffold a connector. Needs a clone. |
+| `dexraflow connector check <name>` | | Run its contract tests and promise checks. Needs a clone. |
+| `dexraflow report-bug` | | A summary that is safe to paste into an issue. |
+| `dexraflow rules init` | | Write the default rules.yaml to this folder. |
+
+Every command also takes `--debug` (the technical details of an error, with secrets masked),
+`--plain` (no colour), `--mask` (hide the middle of email addresses) and `--no-banner`.
+
+Exit codes: **0** done; **1** an error, or a failed setup check; **2** `ask` has no AI key, or
+the command line was not understood; **3** a run finished but skipped items because something
+outside failed; **130** stopped with Ctrl-C.
+
+</details>
+
+<details>
+<summary><b>Settings in .env</b></summary>
+
+From `.env.example`. Secrets live only in `.env`, never in rules.yaml.
+
+| Setting | What it does | Optional |
+|---|---|---|
+| `HUBSPOT_ACCESS_TOKEN` | Your HubSpot key. | Needed for HubSpot |
+| `HUBSPOT_PORTAL_ID` | Your HubSpot account id. | Needed for HubSpot |
+| `ALLOWED_WRITE_PORTALS` | Account ids Dexraflow may write to, comma separated. Empty: no write can happen. | Yes |
+| `HUBSPOT_APP_DOMAIN` | Your HubSpot app domain, for record links (default `app.hubspot.com`). | Yes |
+| `SLACK_WEBHOOK_URL` | A Slack incoming webhook. Without it, messages are printed in the terminal. | Yes |
+| `LEAD_WEBHOOK_SECRET` | The shared secret of the inbound webhook; the endpoint is off while it is empty. | Yes |
+| `WEBHOOK_PORT` | The inbound webhook's port (default 8010). | Yes |
+| `ANTHROPIC_API_KEY` | Your AI provider key, for `dexraflow ask` only. | Yes |
+| `DEXRAFLOW_AI_MODEL` | The model `ask` uses (default `claude-opus-5-5`). | Yes |
+| `DEXRAFLOW_RULES` | Where rules.yaml is (default `./rules.yaml`). | Yes |
+| `DEXRAFLOW_DB` | Where the local history is (default `./dexraflow.db`). | Yes |
+| `DEXRAFLOW_LOG` | The local log file (default `./dexraflow.log`); `off` for none. Secrets are masked in it. | Yes |
+| `DEXRAFLOW_AI_TIMEOUT` | Seconds one AI call may take (default 120). | Yes |
+| `DEXRAFLOW_LOCK_STALE_MINUTES` | Minutes after which a lock left by a killed run is taken over (default 120). | Yes |
+| `GENERIC_WEBHOOK_URL`, `GENERIC_WEBHOOK_API_TOKEN` | The `generic_webhook` source (experimental). | Yes |
+
+Also read when set: `DEXRAFLOW_CRM` and `DEXRAFLOW_NOTIFIER` (pick a connector by name),
+`DEXRAFLOW_DEBUG` (the same as `--debug`) and `NO_COLOR` (no colour).
+
+</details>
+
+<details>
+<summary><b>rules.yaml keys and defaults</b></summary>
+
+Every key is optional; a missing key takes its default. A mistake is reported with its line
+and field.
+
+| Key | Default | What it does |
+|---|---|---|
+| `timezone` | `UTC` | Your team's time zone (IANA name); weekends and business hours are judged in it. |
+| `lookback_days` | 7 | How far back a run follows demo requests. |
+| `form_to_contact_minutes` | 15 | A form fill with no contact after this is stuck. |
+| `grace_minutes_no_owner` | 30 | A contact with no owner after this is stuck. |
+| `reply_window_minutes` | 60 | No logged reply after this: remind the owner. |
+| `escalate_after_minutes` | 120 | Still no logged reply after this: tell the manager. |
+| `rotation_owner_ids` | `[]` | Reps who take new leads in turn. |
+| `fallback_owner_id` | `null` | Used when the rotation is empty. |
+| `weekend_owner_id` | `null` | Gets leads that arrive on Saturday or Sunday. |
+| `after_hours_owner_id` | `null` | Gets leads that arrive outside business hours. |
+| `business_hours_start` | 9 | Hour business hours start. |
+| `business_hours_end` | 18 | Hour business hours end. |
+| `manager_slack_mention` | `""` | Who escalations mention, for example `<@U0123ABCD>`. |
+| `sources` | `[hubspot_forms, webhook]` | Where demo requests come from. |
+| `hubspot_form_ids` | `[]` | The HubSpot forms that are demo requests. |
+| `audit.internal_domains` | `[]` | Your own domains, left out of the audit. |
+| `audit.exclude_emails` | `[]` | Single test addresses, left out of the audit. |
+| `audit.late_owner_hours` | 24 | An owner assigned later than this counts as late in the audit. |
+| `actions.create_contact`, `actions.assign_owner`, `actions.remind_owner`, `actions.escalate` | `off` | Each action's mode: `off`, `suggest` or `auto`. |
+
+</details>
+
+<details>
+<summary><b>The audit's coverage and limits</b></summary>
+
+Every audit report ends with its coverage: the period, the forms and sources included, how
+many repeat submissions were collapsed, and how many internal or test addresses were left out.
+Then what the audit cannot see, printed as:
+
+- Submissions HubSpot blocked as spam. They are not available through the API, and HubSpot
+  deletes them after 90 days. (Shown when HubSpot forms are connected; the connector supplies
+  this line.)
+- Replies made outside the CRM and never logged. They look like no reply.
+- Leads from forms or tools that are not connected. They are not counted.
+
+And, when they apply: that some replies or deals could not be read because the key lacks a
+scope, that the connected CRM cannot read deals, and that a tool does not expose one side of a
+promise, so that promise was not checked.
+
+</details>
+
+<details>
+<summary><b>Safety</b></summary>
+
+- **Read-only by default.** Every action starts off; `run` only reports until you turn a rule
+  on. `doctor` and `audit` never change anything in your tools.
+- **Every write is behind a rule and the allowlist.** A write needs its rule on and the account
+  id in `ALLOWED_WRITE_PORTALS`, and the key must belong to that account.
+- **Undo.** Owner changes can be undone with `dexraflow undo <id>`, rule changes with
+  `dexraflow suggest undo` or `dexraflow ask undo`.
+- **Nothing twice.** One action per demo request and check, ever; a failed action records what
+  was and was not done.
+- **No lead or contact data to any AI model.** Only `ask` calls a model, and it sends rules,
+  the schema, reps' display names and scorecard totals.
+- **No telemetry.** Nothing is sent anywhere except the calls you configure: HubSpot, your Slack
+  webhook, and the AI provider when you use `ask`.
+- **Secrets only in .env.** They are masked in errors, in `--debug` output and in the log file.
+
+</details>
