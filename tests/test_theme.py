@@ -61,3 +61,18 @@ def test_status_colours_come_from_the_tokens(monkeypatch):
         assert ui.paint("fine", ui.GOOD) == "\x1b[32mfine\x1b[0m"
     finally:
         ui.restore()
+
+
+@pytest.mark.parametrize("palette", [theme.DARK, theme.LIGHT])
+def test_the_command_list_pairs_hold_4_5_to_1(palette):
+    for fg, bg in theme.PAIRS:
+        ratio = theme.contrast(theme.rgb(palette[fg]), theme.rgb(palette[bg]))
+        assert ratio >= theme.MINIMUM_CONTRAST, f"{fg} on {bg}: {ratio:.2f}:1"
+
+
+def test_the_pair_numbers_in_the_brand_note_are_current():
+    note = (Path(__file__).resolve().parent.parent / "docs" / "brand.md").read_text(encoding="utf-8")
+    for name, palette in (("dark", theme.DARK), ("light", theme.LIGHT)):
+        for fg, bg in theme.PAIRS:
+            ratio = theme.contrast(theme.rgb(palette[fg]), theme.rgb(palette[bg]))
+            assert f"| {name} | `{fg}` on `{bg}` | {ratio:.2f}:1 |" in note, (name, fg, bg)

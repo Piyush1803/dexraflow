@@ -15,11 +15,12 @@ from typing import Any
 
 RGB = tuple[int, int, int]
 
-DARK = {"surface": "#0c1315", "ink": "#e6eeec", "ink-muted": "#95a7a3", "brand": "#3bbfaf", "signal": "#f2a23a",
+DARK = {"surface": "#0c1315", "surface-raised": "#131d20", "on-brand": "#04201d", "ink": "#e6eeec", "ink-muted": "#95a7a3", "brand": "#3bbfaf", "signal": "#f2a23a",
         "success": "#4cc48a", "warning": "#f0a04b", "danger": "#f2766d"}
-LIGHT = {"surface": "#f5f7f6", "ink": "#0f1a1f", "ink-muted": "#4f5e5b", "brand": "#0b6e69", "signal": "#e8962e",
+LIGHT = {"surface": "#f5f7f6", "surface-raised": "#ffffff", "on-brand": "#ffffff", "ink": "#0f1a1f", "ink-muted": "#4f5e5b", "brand": "#0b6e69", "signal": "#e8962e",
          "success": "#1e7a4a", "warning": "#9a5b00", "danger": "#b8322b"}
 TEXT = ("ink", "ink-muted", "brand", "success", "warning", "danger")      # the colours used for words
+PAIRS = (("ink", "surface-raised"), ("ink-muted", "surface-raised"), ("on-brand", "brand"))   # the "/" list: rows, fixes, selected row
 MINIMUM_CONTRAST = 4.5
 
 

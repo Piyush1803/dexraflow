@@ -73,6 +73,18 @@ fails if any drops under 4.5:1.
 | light | `warning` | `#9a5b00` | 5.04:1 |
 | light | `danger` | `#b8322b` | 5.53:1 |
 
+The "/" command list adds three pairs: rows in `ink` and fixes in `ink-muted` on
+`surface-raised`, and the selected row in `on-brand` on `brand`. The same test checks them.
+
+| Theme | Pair | Contrast |
+|---|---|---|
+| dark | `ink` on `surface-raised` | 14.54:1 |
+| dark | `ink-muted` on `surface-raised` | 6.81:1 |
+| dark | `on-brand` on `brand` | 7.53:1 |
+| light | `ink` on `surface-raised` | 17.68:1 |
+| light | `ink-muted` on `surface-raised` | 6.81:1 |
+| light | `on-brand` on `brand` | 6.09:1 |
+
 ## Voice
 
 Calm and specific, like a RevOps lead who has fixed your stack before. Say what happened,
