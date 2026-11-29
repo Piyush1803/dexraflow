@@ -6,8 +6,9 @@ name: CI
 #   * a draft pull request: Python 3.12 only;
 #   * Linux only. "Run workflow" (workflow_dispatch) with "all systems" ticked adds macOS and
 #     Windows, for a release or a change that touches paths, terminals or encodings;
-#   * a change that touches only documentation or images skips this workflow; docs.yml runs
-#     the tests that read those files instead, and commits.yml checks the commit messages;
+#   * every pull request runs this workflow, documentation-only ones included, so the test
+#     check is always reported; a push to main that touches only documentation or images
+#     skips it (docs.yml runs the tests that read those files);
 #   * a newer commit on the same pull request cancels the run still going for the older one.
 on:
   push:
@@ -15,7 +16,6 @@ on:
     paths-ignore: ["**.md", "docs/**", "LICENSE"]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
-    paths-ignore: ["**.md", "docs/**", "LICENSE"]
   workflow_dispatch:
     inputs:
       all_systems:
