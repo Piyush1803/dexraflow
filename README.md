@@ -21,7 +21,7 @@ Nothing errored. Nobody noticed.
 logged reply, and fixes or reports the ones that got stuck.<br>
 **Who it is for:** teams that take demo requests through HubSpot forms, or through any tool that
 can send a webhook, and reply from HubSpot.<br>
-**Status:** developer preview, version 0.3.0. It runs on your own machine.
+**Status:** developer preview, version 0.4.0. It runs on your own machine.
 
 ## Try it in a minute
 
