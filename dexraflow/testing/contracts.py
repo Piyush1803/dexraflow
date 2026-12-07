@@ -30,7 +30,7 @@ from typing import Any
 
 import pytest
 
-from ..capabilities import (CRM_OPTIONAL, ASSIGN_OWNER, CHOOSE_RECIPIENT, CREATE_CONTACT, CREATE_TASK, CRM_ALL, CRM_READS, READ_REPLIES,
+from ..capabilities import (CRM_OPTIONAL, ASSIGN_OWNER, CHOOSE_RECIPIENT, CREATE_CONTACT, CREATE_TASK, DELETE_TASK, CRM_ALL, CRM_READS, READ_REPLIES,
                             READ_SUBMISSIONS, RICH_MESSAGES, SEND_MESSAGE, STATUSES, ConnectorError, NotSupported)
 from ..crm.base import CRM, WriteRefused
 from ..notify.base import Notifier
@@ -91,7 +91,7 @@ class CRMContract(_Contract):
 
     # fixtures: owners, contacts_paged, contacts_empty, contacts_missing_fields, contact_by_email,
     # contact_not_found, contact_by_id, rate_limited, bad_credentials; with read_replies: replies,
-    # replies_none; per declared write: set_owner, create_contact, create_task
+    # replies_none; per declared write: set_owner, create_contact, create_task, delete_task
 
     def test_declares_name_status_and_capabilities(self):
         """It declares its name, status, capabilities and environment variables."""
@@ -172,7 +172,8 @@ class CRMContract(_Contract):
             self.make_connector(http, writes_on=False).owners()
         self.no_secret_in(str(e.value))
 
-    @pytest.mark.parametrize("capability, scenario", [(ASSIGN_OWNER, "set_owner"), (CREATE_CONTACT, "create_contact"), (CREATE_TASK, "create_task")])
+    @pytest.mark.parametrize("capability, scenario", [(ASSIGN_OWNER, "set_owner"), (CREATE_CONTACT, "create_contact"), (CREATE_TASK, "create_task"),
+                                                     (DELETE_TASK, "delete_task")])
     def test_writes_are_refused_unless_switched_on(self, capability, scenario):
         """Writes: each write works when writes are on, and is refused, with no request made, when they are off."""
         def call(connector: CRM, args: dict) -> Any:
@@ -180,11 +181,13 @@ class CRMContract(_Contract):
                 return connector.set_owner(args["contact_id"], args["owner_id"])
             if scenario == "create_contact":
                 return connector.create_contact(args["properties"])
+            if scenario == "delete_task":
+                return connector.delete_task(args["task_id"])
             return connector.create_task(args["contact_id"], args["owner_id"], args["subject"], args.get("body", ""))
 
         if capability not in self.make_connector(FakeHTTP(), False).capabilities:
             with pytest.raises(NotSupported):
-                call(self.make_connector(FakeHTTP(), True), {"contact_id": "1", "owner_id": "2", "properties": {"email": "a@example.com"}, "subject": "x"})
+                call(self.make_connector(FakeHTTP(), True), {"contact_id": "1", "owner_id": "2", "properties": {"email": "a@example.com"}, "subject": "x", "task_id": "3"})
             return
         http, expect = self.play(scenario)
         off = FakeHTTP(where=f"{scenario} with writes off")

@@ -84,7 +84,7 @@ from typing import Any
 
 import requests
 
-from ..capabilities import READ_CONTACTS, READ_OWNERS  # add READ_REPLIES, ASSIGN_OWNER, CREATE_CONTACT, CREATE_TASK as you implement them
+from ..capabilities import READ_CONTACTS, READ_OWNERS  # add READ_REPLIES, ASSIGN_OWNER, CREATE_CONTACT, CREATE_TASK, DELETE_TASK as you implement them
 from ..config import allowed_write_accounts
 from ..promises import TYPES, Promise, Side  # noqa: F401  (for the promise below)
 from .base import CRM, CRMError, WriteRefused
@@ -159,6 +159,7 @@ class {cls}CRM(CRM):
     # def set_owner(self, contact_id: str, owner_id: str | None) -> None:            # ASSIGN_OWNER, via self._write
     # def create_contact(self, properties: dict[str, str]) -> dict:                  # CREATE_CONTACT, via self._write
     # def create_task(self, contact_id, owner_id, subject, body="") -> str:          # CREATE_TASK, via self._write
+    # def delete_task(self, task_id) -> None:   # DELETE_TASK, via self._write; only while nobody started it
 '''
         make = f'''    def make_connector(self, http, writes_on):
         return {cls}CRM(self.CREDENTIAL, "424242", allowed_writes={{"424242"}} if writes_on else set(), session=http)'''

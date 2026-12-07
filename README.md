@@ -278,7 +278,7 @@ your account id to `ALLOWED_WRITE_PORTALS`, to let it fix things. A new check is
   on. `doctor` and `audit` never change anything in your tools.
 - **Every write is behind a rule and the allowlist.** A write needs its rule on and the account
   id in `ALLOWED_WRITE_PORTALS`, and the key must belong to that account.
-- **Undo.** Owner changes can be undone with `dexraflow undo <id>`, and any rule change with
+- **Undo.** Owner changes and reminders can be undone with `dexraflow undo <id>`, and any rule change with
   `dexraflow suggest undo [n]` (or `dexraflow ask undo [n]`, the same). An undone action is
   never retried.
 - **Nothing twice.** One action per demo request and check, ever; a failed action records what
@@ -382,7 +382,7 @@ and is tested, but no command runs it yet.
 | `dexraflow demo` | Works | Made-up data, no account, no key. `--short` shows the first three steps. |
 | `dexraflow doctor` | Works | Read-only setup check. `--send-test` posts one test message to Slack. |
 | `dexraflow run` | Works | Every action starts off. `--dry-run` reports only. |
-| `dexraflow apply <id>` and `dexraflow undo <id>` | Works | Undo covers owner changes. |
+| `dexraflow apply <id>` and `dexraflow undo <id>` | Works | Undo covers owner changes and reminders. |
 | `dexraflow scorecard` | Works | |
 | `dexraflow audit` | Works | Read-only; keeps a local history file. |
 | `dexraflow suggest` | Works | Plain code, no AI. |
@@ -460,7 +460,7 @@ values in rules.yaml, or with `dexraflow suggest` and `dexraflow ask`.
 |---|---|---|
 | `create_contact` | Creates the contact from the form fields (email, first and last name, company, job title, phone, website), unless a contact appeared in the meantime. | No |
 | `assign_owner` | Assigns the next rep in `rotation_owner_ids`, or the weekend or after-hours owner when set, or `fallback_owner_id`. It checks first that nobody has set an owner in the meantime. | Yes |
-| `remind_owner` | Creates a task for the owner in HubSpot ("Reply to this demo request") and sends a message. | No |
+| `remind_owner` | Creates a task for the owner in HubSpot ("Reply to this demo request") and sends a message. | Yes, while the task is not started |
 | `escalate` | Tells the manager (`manager_slack_mention`) and reassigns the request to the next rep. With nobody to reassign to, it only tells the manager. | Yes, when it reassigned |
 
 Each action has a mode in rules.yaml:
@@ -471,7 +471,7 @@ Each action has a mode in rules.yaml:
 
 Nothing is written to HubSpot unless the action's rule is on **and** the HubSpot account id is
 listed in `ALLOWED_WRITE_PORTALS` in `.env` (the write guard). The guard also checks that the
-key belongs to that account. `dexraflow undo <id>` puts back the previous owner. Every action is
+key belongs to that account. `dexraflow undo <id>` puts back the previous owner, or deletes a reminder task the rep has not started. Every action is
 recorded once per demo request and check, so nothing is ever done twice, and two runs never
 work at the same time. An action you undo is never tried again for that request: later runs
 list it as "undone by you" among the requests still waiting on a person. `dexraflow run --dry-run` reports without changing, logging or sending
@@ -678,7 +678,7 @@ and the write guard allow it.
 | `dexraflow ask "<request>"` | `/ask` | Change the rules in plain words (AI). |
 | `dexraflow doctor` | `/doctor` | Check the setup. |
 | `dexraflow apply <id>` | `/apply` | Do a suggested or blocked action. |
-| `dexraflow undo <id>` | `/undo` | Put back the previous owner. |
+| `dexraflow undo <id>` | `/undo` | Undo an owner change or a reminder. |
 | `dexraflow owners` | `/owners` | The CRM's owners: name, ID and whether active. |
 | `dexraflow owners pick` | `/owners pick` | Choose who gets new demo requests. |
 | `dexraflow connector list` | `/connector list` | The connectors and their status. |
@@ -705,7 +705,7 @@ and the write guard allow it.
 | `dexraflow doctor` | `--send-test` | The setup check. Read-only, except one Slack test message with `--send-test`. |
 | `dexraflow run` | `--dry-run` | Follow demo requests and act on the stuck ones. |
 | `dexraflow apply <id>` | `--force` | Do a suggested, blocked or failed action. `--force` retries one that was interrupted, after you checked the record. |
-| `dexraflow undo <id>` | | Put back the previous owner. |
+| `dexraflow undo <id>` | | Undo an owner change or a reminder. |
 | `dexraflow scorecard` | `--days N` (7), `--json` | What happened over the last days. |
 | `dexraflow audit` | `--days N` (90), `--html FILE`, `--csv FILE`, `--summary`, `--exclude-domain DOMAIN`, `--deal-rate RATE`, `--deal-value AMOUNT`, `--fresh`, `--no-save`, `--details` | The read-only look-back. |
 | `dexraflow suggest` | `list`, `apply <id> [owner]`, `undo [n]`, `history` | Rule changes from your history, without AI. |
@@ -859,7 +859,8 @@ build a connector with the steps under [Adding a connector](#adding-a-connector)
 <details>
 <summary><b>How do I undo a change?</b></summary>
 
-`dexraflow undo <id>` puts back the previous owner after an assignment or an escalation.
+`dexraflow undo <id>` puts back the previous owner after an assignment or an escalation, and deletes
+the task a reminder created while the rep has not started it (a task they worked on is left in place).
 `dexraflow suggest undo` reverts the last rule change, whatever made it, and `dexraflow suggest
 undo <n>` change n (`dexraflow ask undo [n]` is the same). A created contact or
 task is not undone; remove it in HubSpot if you need to.

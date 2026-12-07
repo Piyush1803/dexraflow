@@ -8,6 +8,10 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- `dexraflow undo <id>` now works for `remind_owner`: it deletes the reminder task while it is
+  still not started, through the write guard. A task the rep started or completed is left in
+  place, and the undo says so. CRM connectors get an optional `delete_task` write
+  (`DELETE_TASK`); HubSpot and the memory CRM implement it (#35).
 - `dexraflow check`: a read-only reliability check now, with a report of each stuck request
   and its failure-mode ID, and one of five outcomes: no failures (exit 0), failures (5), not
   enough data (4), partly failed (3) or failed (1). Zero requests is never reported as

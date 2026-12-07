@@ -22,14 +22,14 @@ from ..capabilities import CRM_ALL, READ_DEALS
 from ..promises import TYPES
 from ..config import allowed_write_accounts
 from ..util import parse_ts
-from .base import CRM, CRMError, MissingScope, WriteRefused
+from .base import CRM, CRMError, MissingScope, TaskWorkedOn, WriteRefused
 
 log = logging.getLogger("dexraflow.hubspot")
 API = "https://api.hubapi.com"
 CONTACT_PROPERTIES = ["email", "firstname", "lastname", "createdate", "hubspot_owner_id", "hubspot_owner_assigneddate"]
 # Scopes per call, from HubSpot's API reference.
 SCOPES = {"set_owner": ["crm.objects.contacts.write"], "create_contact": ["crm.objects.contacts.write"],
-          "create_task": ["crm.objects.contacts.write"], "read_emails": ["sales-email-read"],
+          "create_task": ["crm.objects.contacts.write"], "delete_task": ["crm.objects.contacts.write"], "read_emails": ["sales-email-read"],
           "read_calls": ["crm.objects.contacts.read"], "read_meetings": ["crm.objects.contacts.read"],
           "read_deals": ["crm.objects.deals.read"]}
 BATCH = 100             # HubSpot: "batch operations are limited to 100 records at a time"
@@ -135,18 +135,23 @@ class HubSpotCRM(CRM):
 
     def write(self, method: str, url: str, *, action: str, **kw: Any) -> dict:
         """THE write guard: every change to HubSpot goes through here."""
-        if not self.account_id or self.account_id not in self._allowed:
-            raise WriteRefused(f"write refused ({action}): portal {self.account_id or '<unknown>'} is not in ALLOWED_WRITE_PORTALS")
-        if self._token_portal is None:
-            self._token_portal = str(self._call("GET", f"{API}/account-info/v3/details").get("portalId") or "")
-        if self._token_portal != self.account_id:
-            raise WriteRefused(f"write refused ({action}): the token belongs to another portal than {self.account_id}")
+        self._check_write(action)
         try:
             return self._call(method, url, repeatable=method != "POST", **kw)   # a POST creates a record
         except HubSpotError as e:
             if e.status == 403:
                 raise MissingScope(action, scopes_from_error(e.body, action)) from e
             raise
+
+    def _check_write(self, action: str) -> None:
+        """Refuse unless this portal is allowed and the token belongs to it. A write that reads
+        first (delete_task) calls this before its read, so a refused write makes no request at all."""
+        if not self.account_id or self.account_id not in self._allowed:
+            raise WriteRefused(f"write refused ({action}): portal {self.account_id or '<unknown>'} is not in ALLOWED_WRITE_PORTALS")
+        if self._token_portal is None:
+            self._token_portal = str(self._call("GET", f"{API}/account-info/v3/details").get("portalId") or "")
+        if self._token_portal != self.account_id:
+            raise WriteRefused(f"write refused ({action}): the token belongs to another portal than {self.account_id}")
 
     # -- reads ------------------------------------------------------------------
     def owners(self) -> dict[str, str]:
@@ -380,3 +385,22 @@ class HubSpotCRM(CRM):
             "properties": props, "associations": [{"to": {"id": contact_id}, "types": [
                 {"associationCategory": "HUBSPOT_DEFINED", "associationTypeId": TASK_TO_CONTACT}]}]})
         return str(j.get("id"))
+
+    def delete_task(self, task_id: str) -> None:
+        """Only while the task is NOT_STARTED: a task a rep has worked on is real activity.
+        HubSpot's DELETE archives the task (it goes to the recycling bin), it is not purged."""
+        self._check_write("delete_task")
+        try:
+            j = self._call("GET", f"{API}/crm/v3/objects/tasks/{task_id}", params={"properties": "hs_task_status"})
+        except HubSpotError as e:
+            if e.status == 404:
+                return              # already gone: nothing left to remove
+            raise
+        status = (j.get("properties") or {}).get("hs_task_status")
+        if status != "NOT_STARTED":                 # unknown counts as worked on: never guess towards deleting
+            raise TaskWorkedOn(f"task {task_id} is {status or 'of unknown status'}")
+        try:
+            self.write("DELETE", f"{API}/crm/v3/objects/tasks/{task_id}", action="delete_task")
+        except HubSpotError as e:
+            if e.status != 404:     # removed in the meantime
+                raise

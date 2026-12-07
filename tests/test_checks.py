@@ -106,7 +106,8 @@ def test_reminder_creates_a_task_once(world):
     (row,) = world.run()["acted"]
     assert row["action"] == "remind_owner" and row["after_value"]["task_id"] in world.crm.tasks
     assert world.crm.tasks[row["after_value"]["task_id"]] == {"contact_id": cid, "owner_id": "22", "subject": "Reply to this demo request",
-                                                              "body": "Dexraflow: no logged reply after 60 minutes. Reply and log it on the contact."}
+                                                              "body": "Dexraflow: no logged reply after 60 minutes. Reply and log it on the contact.",
+                                                                  "status": "NOT_STARTED"}
     assert "Reminder sent" in world.said[0] and "*Sam Sample*" in world.said[0]
     assert world.run()["acted"] == [] and len(world.crm.tasks) == 1
 
