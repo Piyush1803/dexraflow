@@ -7,7 +7,7 @@ from datetime import datetime
 from ..util import utcnow
 from ..capabilities import CRM_ALL, READ_DEALS
 from ..promises import TYPES
-from .base import CRM, MissingScope, WriteRefused
+from .base import CRM, MissingScope, TaskWorkedOn, WriteRefused
 
 
 class MemoryCRM(CRM):
@@ -96,5 +96,15 @@ class MemoryCRM(CRM):
     def create_task(self, contact_id: str, owner_id: str | None, subject: str, body: str = "") -> str:
         self._guard("create_task")
         tid = str(next(self._ids))
-        self.tasks[tid] = {"contact_id": str(contact_id), "owner_id": owner_id, "subject": subject, "body": body}
+        self.tasks[tid] = {"contact_id": str(contact_id), "owner_id": owner_id, "subject": subject, "body": body,
+                           "status": "NOT_STARTED"}
         return tid
+
+    def delete_task(self, task_id: str) -> None:
+        self._guard("delete_task")
+        task = self.tasks.get(str(task_id))
+        if task is None:
+            return
+        if task.get("status", "NOT_STARTED") != "NOT_STARTED":
+            raise TaskWorkedOn(f"task {task_id} is {task['status']}")
+        del self.tasks[str(task_id)]

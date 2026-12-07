@@ -19,7 +19,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from datetime import datetime
 
-from ..capabilities import (ASSIGN_OWNER, CREATE_CONTACT, CREATE_TASK, READ_DEALS, READ_REPLIES, Connector,
+from ..capabilities import (ASSIGN_OWNER, CREATE_CONTACT, CREATE_TASK, DELETE_TASK, READ_DEALS, READ_REPLIES, Connector,
                             ConnectorError, NotSupported)
 
 
@@ -29,6 +29,10 @@ class CRMError(ConnectorError):
 
 class WriteRefused(CRMError):
     """The write guard said no (the account is not in ALLOWED_WRITE_PORTALS)."""
+
+
+class TaskWorkedOn(CRMError):
+    """The task is no longer untouched (a rep started or completed it), so it was left in place."""
 
 
 class MissingScope(CRMError):
@@ -207,3 +211,14 @@ class CRM(Connector, ABC):
         Writes: YES.
         """
         raise NotSupported(f"the {self.name} connector cannot {CREATE_TASK.replace('_', ' ')}")
+
+    def delete_task(self, task_id: str) -> None:
+        """Delete a task that nobody has started. Needs the capability `delete_task`.
+
+        Input: `task_id`, as `create_task` returned it.
+        Output: none. A task that no longer exists counts as already removed.
+        Errors: TaskWorkedOn when the task was started or completed (it is left in place);
+                otherwise as for `set_owner`. The write guard refuses before any request is made.
+        Writes: YES.
+        """
+        raise NotSupported(f"the {self.name} connector cannot {DELETE_TASK.replace('_', ' ')}")

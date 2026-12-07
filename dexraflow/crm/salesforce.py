@@ -27,7 +27,7 @@ from urllib.parse import urlsplit
 import requests
 
 from .. import http
-from ..capabilities import CRM_ALL
+from ..capabilities import CRM_ALL, DELETE_TASK
 from ..config import allowed_write_accounts
 from ..promises import TYPES
 from ..util import parse_ts
@@ -90,7 +90,7 @@ def error_codes(body: Any) -> list[str]:
 class SalesforceCRM(CRM):
     name = "salesforce"
     status = "experimental"
-    capabilities = CRM_ALL      # declare a capability only once its method works
+    capabilities = CRM_ALL - {DELETE_TASK}      # declare a capability only once its method works
     env_vars = ("SALESFORCE_ACCESS_TOKEN", "SALESFORCE_INSTANCE_URL", "SALESFORCE_ORG_ID", "SALESFORCE_OBJECT",
                 "SALESFORCE_API_VERSION", "ALLOWED_WRITE_PORTALS")
     # The same path as HubSpot: a new lead gets an owner (not a queue), then a logged reply.
