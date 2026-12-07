@@ -48,6 +48,11 @@ class Check(ABC):
     def undo(self, ctx: Any, row: dict) -> dict:
         raise NotUndoable(f"{self.action} cannot be undone")
 
+    def undone_wording(self, row: dict, lead_link: str, ctx: Any) -> str:
+        """The sentence for an undone row. The default fits an owner change."""
+        previous = (row.get("before_value") or {}).get("owner_id")
+        return f"{lead_link} is back with *{ctx.owner_name(previous)}*."
+
     def needs_approval(self, after: dict) -> bool:
         """In suggest mode: is there something for a person to approve?"""
         return True
