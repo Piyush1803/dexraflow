@@ -410,7 +410,7 @@ class Engine:
             raise ActionError(f"action {action_id} not found")
         check = self._check(row["check_name"])
         if not check.undoable:
-            raise ActionError(f"action {action_id} ({row['action']}) cannot be undone; only owner changes can")
+            raise ActionError(f"action {action_id} ({row['action']}) cannot be undone; only owner changes and reminders can")
         if row["status"] != "applied":
             raise ActionError(f"action {action_id} is '{row['status']}', there is nothing to undo")
         try:
@@ -447,8 +447,7 @@ class Engine:
         if status == "skipped":
             return "Skipped: no longer needed", f"{link}: {row['reason']}. {note[:1].upper() + note[1:]}.", "quiet"
         if status == "undone":
-            previous = (row.get("before_value") or {}).get("owner_id")
-            return "Undone", f"{link} is back with *{self.ctx.owner_name(previous)}*.", "quiet"
+            return "Undone", self._check(row["check_name"]).undone_wording(row, link, self.ctx), "quiet"
         title, sentence = self._check(row["check_name"]).wording(row, link, self.ctx)
         colour = "approval" if status == "suggested" else "alert" if row["action"] == "escalate" else "fixed"
         return title, sentence, colour

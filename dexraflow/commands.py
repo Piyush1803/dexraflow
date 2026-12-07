@@ -114,7 +114,7 @@ COMMANDS: list[Command] = [
     Command("doctor", "Check the setup", ("doctor",), menu=True, cli="doctor", shell="dexraflow doctor"),
     Command("apply", "Do a suggested or blocked action", ("apply",), (Arg("id", "Which action? Its id"),), label=CHANGES,
             needs=(_hubspot,), cli="apply", shell="dexraflow apply <id>"),
-    Command("undo", "Put back the previous owner", ("undo",), (Arg("id", "Which action? Its id"),), label=CHANGES,
+    Command("undo", "Undo an owner change or a reminder", ("undo",), (Arg("id", "Which action? Its id"),), label=CHANGES,
             needs=(_hubspot,), cli="undo", shell="dexraflow undo <id>"),
     Command("owners", "The CRM's owners: name, ID and whether active", ("owners",), needs=(_hubspot,), cli="owners",
             shell="dexraflow owners"),
