@@ -72,6 +72,9 @@ def test_with_no_keys_it_fails_helpfully_and_touches_nothing(monkeypatch, tmp_pa
     import types
     monkeypatch.chdir(tmp_path)
     monkeypatch.setitem(sys.modules, "anthropic", types.ModuleType("anthropic") if ai_installed else None)   # None: not installed
+    real_check_python = doctor.check_python                                  # pin a tested Python, so the counts
+    monkeypatch.setattr(doctor, "check_python",                              # hold on 3.14 and later too
+                        lambda f: real_check_python(f, doctor.TESTED_PYTHON[-1] + (0,)))
     code, text, http = check([])
     assert code == 1 and http.calls == []                                   # no key: nothing is called
     assert "FAIL  Setting HUBSPOT_ACCESS_TOKEN: is not set. [DX102]" in text and "dexraflow demo" in text
