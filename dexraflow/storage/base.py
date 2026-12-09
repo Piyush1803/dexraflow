@@ -78,6 +78,15 @@ class Storage(ABC):
         box = self.__dict__.get("_outbox", [])
         box[:] = [m for m in box if str(m["id"]) != str(message_id)]
 
+    # Messages that are sent at most once (a broken promise: once per promise, finding and day).
+    # The defaults keep them in memory only; SQLite stores them, so an hourly cron does not repeat one.
+    def sent_before(self, key: str) -> bool:
+        """True when a message with this key was sent already."""
+        return key in self.__dict__.get("_sent", set())
+
+    def mark_sent(self, key: str) -> None:
+        self.__dict__.setdefault("_sent", set()).add(key)
+
     # Run history and findings, for `dexraflow status`, `report` and `monitor`. The defaults
     # keep them in memory only; a backend that should survive a restart stores them (SQLite does).
     def add_run(self, row: dict) -> dict:

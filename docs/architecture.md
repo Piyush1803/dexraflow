@@ -70,7 +70,7 @@ flowchart LR
 | Monitoring | [`health.py`](../dexraflow/health.py), [`monitoring.py`](../dexraflow/monitoring.py) | `check`, `report`, `status` and `monitor`. Classifies each run as healthy, findings, partial, insufficient or failed, stores runs and findings in storage, announces new findings once, and reports its own health. See [monitoring.md](monitoring.md). |
 | Guided setup | [`connect.py`](../dexraflow/connect.py) | `connect hubspot` and `init`: scopes explained, key saved and checked, demo forms picked. Never turns writes on. |
 | Audit | [`audit.py`](../dexraflow/audit.py), [`audit_report.py`](../dexraflow/audit_report.py) | Read-only look back over past requests. Opens the CRM read-only: it has no write methods. |
-| Promises | [`promises.py`](../dexraflow/promises.py), [`promise_checks.py`](../dexraflow/promise_checks.py) | A model of what each tool promises, and generic checks for it. Tested as a library; not yet run by a command ([#36](https://github.com/dexraflow/dexraflow/issues/36)). |
+| Promises | [`promises.py`](../dexraflow/promises.py), [`promise_checks.py`](../dexraflow/promise_checks.py) | A model of what each tool promises, and generic checks for it. [`promise_run.py`](../dexraflow/promise_run.py) runs them during `dexraflow run` ([#36](https://github.com/dexraflow/dexraflow/issues/36)). |
 | Connector kit | [`connector_kit.py`](../dexraflow/connector_kit.py), [`testing/contracts.py`](../dexraflow/testing/contracts.py) | `dexraflow connector new/check/list`, and the contract tests every connector passes. |
 
 ### One run, step by step
@@ -157,9 +157,9 @@ an AI model. CI runs the suite on Linux with Python 3.10, 3.11, 3.12 and 3.13.
 
 These are directions, not commitments. See [ROADMAP.md](../ROADMAP.md).
 
-- **Promise checks from a command** (#36): run `nothing_came_out`, `volume_dropped`, `stuck`
-  and `fill_rate_low` against any connector, so failures such as a stopped sync
-  (GTM-005) or enrichment (GTM-007) can be detected.
+- **Promise checks in `check` and `monitor`**, after `run` (#36), and for connectors that
+  can list both sides of other promises, so failures such as a stopped enrichment (GTM-007)
+  can be detected.
 - **More CRMs**, starting with Salesforce (#37), through the same `CRM` interface.
 - **Routing by territory or segment** (#38), as a design discussion first.
 - **Postgres storage**, behind the same `Storage` interface.

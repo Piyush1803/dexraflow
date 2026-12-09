@@ -139,10 +139,28 @@ what Dexraflow does with HubSpot today; the checks and actions behave exactly as
 
 See [CONNECTORS.md](../CONNECTORS.md) for the full steps.
 
-## What this first version does and does not do
+## How `dexraflow run` checks them
 
-It adds the promise declaration with validation, the four checks as small functions that
-read only ids and times, the HubSpot path as the first declared promises, the coverage
-sentences for sides a connector cannot supply, and the scaffold and `connector check`
-support. It does not yet run the checks on a schedule or post their findings; that is the
-next step, once a second connector with a promise exists to try it on.
+Every `dexraflow run` (and `dexraflow run --dry-run`) checks the promises that the connected
+CRM and lead sources declare, once per promise, and lists each one in a **Promises** section
+of its output: kept, broken (with what was found), or not checked (with why).
+
+- **Nothing new is read.** A run already knows, for every request in `lookback_days`, when
+  it was submitted, when its contact was created, when it got an owner and when the first
+  reply was logged. Those are the two sides of `form_to_contact`, `contact_to_owner` and
+  `owner_to_reply`. Times count from the request, as the per-request checks do: a contact
+  created long before the request counts as there when the request came in.
+- **The windows come from rules.yaml** (`form_to_contact_minutes`, `grace_minutes_no_owner`,
+  `reply_window_minutes`), so a promise and the check for the same step never disagree.
+- **Nothing is said twice.** Requests stuck at a step that a per-request check already
+  reports (no contact, no owner, no reply) are not listed again; the step says "covered by
+  no_owner" (or whichever check it is). With that check turned off, they are listed here.
+  "Nothing came out" and "volume dropped" see what no per-request check can, so they are
+  always reported. Volume is judged only on the first step, from the stored request history
+  of the last four weeks, so one drop in demo requests is one finding.
+- **Slack:** with `SLACK_WEBHOOK_URL` set, each finding of a broken promise is posted once a
+  day, with counts only, no names and no addresses. Which ones were posted is stored, so a
+  run every hour does not repeat them. A dry run posts and stores nothing.
+- **Reports only.** No promise check writes to any tool.
+
+`dexraflow check` and `dexraflow monitor` do not show promises yet.

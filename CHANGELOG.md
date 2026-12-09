@@ -8,6 +8,12 @@ All notable changes to this project are recorded here. The format follows
 
 ### Added
 
+- `dexraflow run` and `run --dry-run` check the promises the connected CRM and lead sources
+  declare (form fill to contact, contact to owner, owner to reply) and list each as kept,
+  broken or not checked in a new Promises section. Windows come from rules.yaml; a stuck step
+  a per-request check already reports is marked "covered by" that check; volume drops are
+  judged on the first step only. With Slack set up, each finding of a broken promise is
+  posted once a day, counts only. Reports only: no new writes (#36).
 - `dexraflow undo <id>` now works for `remind_owner`: it deletes the reminder task while it is
   still not started, through the write guard. A task the rep started or completed is left in
   place, and the undo says so. CRM connectors get an optional `delete_task` write

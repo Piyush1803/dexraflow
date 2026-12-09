@@ -9,9 +9,11 @@ ends with what it could not see.
 - **Four failure modes, all on the inbound lead path:** no contact, no owner, no logged reply,
   and no reply long after (GTM-001 to GTM-004 in [FAILURE_MODES.md](../FAILURE_MODES.md)).
   The other six catalogued failure modes are proposed, not detected.
-- **Promise checks are a library only.** `nothing_came_out`, `volume_dropped`, `stuck` and
-  `fill_rate_low` are tested, but no command runs them yet
-  ([#36](https://github.com/dexraflow/dexraflow/issues/36)).
+- **Promise checks run only in `dexraflow run`,** for the promises of the form-to-reply
+  path, from the requests a run already reads
+  ([#36](https://github.com/dexraflow/dexraflow/issues/36)). `dexraflow check` and
+  `monitor` do not show them yet, and no connector in this repository declares another kind
+  of promise.
 - **Replies outside HubSpot** that are never logged there look like no reply. Without the
   optional `sales-email-read` scope, logged emails cannot be read either.
 - **Form fills HubSpot filed as spam** are not returned by its API, so they are not seen.

@@ -15,7 +15,8 @@ What is planned, roughly in order. Nothing here is a promise or a date.
 | Say why a lead went missing (which sync or workflow failed) | Planned |
 | Postgres storage | Planned |
 | Routing by a CRM property (segments such as company size, [#38](https://github.com/dexraflow/dexraflow/issues/38)) | Planned |
-| Run promise checks from a command ([#36](https://github.com/dexraflow/dexraflow/issues/36)) | Planned |
+| Run promise checks in `dexraflow run` ([#36](https://github.com/dexraflow/dexraflow/issues/36)) | Done |
+| Promise checks in `dexraflow check` and `monitor` | Planned |
 | More notifiers (Microsoft Teams, email) | Planned |
 
 ## Connectors for other tools
