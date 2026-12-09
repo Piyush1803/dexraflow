@@ -235,6 +235,7 @@ class Engine:
     def __init__(self, ctx: Context, sources: list | None = None, checks: list[Check] | None = None):
         self.ctx, self.sources = ctx, sources or []
         self.checks = checks if checks is not None else checks_pkg.all_checks()
+        self.ran_at: datetime | None = None          # the time of the last run, for the promise checks after it
 
     def _check(self, name: str) -> Check:
         check = next((c for c in [*self.checks, *checks_pkg.all_checks()] if c.name == name), None)    # a check turned off can still be applied or undone
@@ -252,7 +253,7 @@ class Engine:
         the user; none is acted on again], "resent": number of
         kept messages delivered, "owners_passed_over": {owner id: "deactivated" | "missing"}
         for owners rules.yaml names who cannot be given leads}."""
-        now = now or utcnow()
+        now = self.ran_at = now or utcnow()
         self.ctx.storage.check()             # storage must work before anything is read or changed
         report: dict[str, Any] = {"leads": [], "acted": [], "would": [], "skipped": [], "skipped_items": [],
                                   "attention": [], "waiting": [], "resent": 0, "backfilled": 0}
@@ -286,6 +287,27 @@ class Engine:
             self._tell_skipped(report["skipped_items"])
         report["owners_passed_over"] = {**self.ctx.configured_unavailable(), **self.ctx.skipped_owners}
         return report
+
+    def check_promises(self, leads: list[dict], now: datetime, dry_run: bool) -> list[dict]:
+        """Every declared promise, from the leads a run built; `dexraflow run` calls this after
+        the run (#36). Reports only: nothing is written to any tool. Outside a dry run, each
+        finding of a broken promise is sent once per day; which ones were sent is stored, so a
+        run every hour repeats none."""
+        from . import promise_run
+        weeks = promise_run.BASELINE_WEEKS + 1
+        stored = self.ctx.storage.list_leads(since=(now - timedelta(weeks=weeks)).isoformat(), limit=5000)
+        results = [r.as_dict() for r in promise_run.check_all(
+            self.ctx.crm, self.sources, leads, stored, self.ctx.rules, now,
+            [c.name for c in self.checks if not self.ctx.crm.missing(*c.requires)])]
+        if dry_run:
+            return results
+        day = now.astimezone(ZoneInfo(self.ctx.rules.get("timezone") or "UTC")).date()
+        for r in results:
+            for f in r["findings"]:
+                key = promise_run.message_key(day, r, f)
+                if not self.ctx.storage.sent_before(key) and self._send(promise_run.slack_text(r, f), None):
+                    self.ctx.storage.mark_sent(key)
+        return results
 
     def _backfilled(self, lead: dict) -> bool:
         """True for a request the look-back audit recorded: one that arrived before the audit

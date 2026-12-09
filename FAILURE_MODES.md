@@ -118,11 +118,11 @@ To see GTM-001 to GTM-004 detected on made-up data, run `dexraflow demo` or
 | **Business impact** | Every record during the outage is missing downstream until someone notices. |
 | **Integrations** | Any pair of tools with a connector. |
 | **Detection signals** | Ids and times of items on both sides, and daily counts. |
-| **Detection method** | The generic promise checks `nothing_came_out` and `volume_dropped` already exist as a tested library ([`dexraflow/promise_checks.py`](dexraflow/promise_checks.py), `tests/test_promise_checks.py`). No command runs them yet ([#36](https://github.com/dexraflow/dexraflow/issues/36)), so Dexraflow does not detect this today. GTM-001 covers the form-to-CRM case for a single request. |
+| **Detection method** | `dexraflow run` checks the promise `form_to_contact` with `nothing_came_out` and `volume_dropped` ([`dexraflow/promise_run.py`](dexraflow/promise_run.py), [#36](https://github.com/dexraflow/dexraflow/issues/36)), so a form-to-CRM sync that stops, or form fills that stop arriving, are reported. Other pairs of tools need a connector that can list both sides, so they are not detected yet. GTM-001 covers the form-to-CRM case for a single request. |
 | **Reproduce** | Not yet. |
 | **Corrective action** | Report the gap and the time it started; re-sync is up to the tool. |
 | **Limitations** | Needs a connector that can list both sides. |
-| **Source and tests** | Building blocks only: [`dexraflow/promise_checks.py`](dexraflow/promise_checks.py), [`docs/promises.md`](docs/promises.md). |
+| **Source and tests** | [`dexraflow/promise_run.py`](dexraflow/promise_run.py), [`dexraflow/promise_checks.py`](dexraflow/promise_checks.py), `tests/test_promise_run.py::test_a_drop_in_requests_is_reported_once_on_the_first_step`, [`docs/promises.md`](docs/promises.md). |
 
 ## GTM-006: AI agent writes incorrect CRM data
 

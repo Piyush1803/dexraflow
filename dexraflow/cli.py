@@ -170,6 +170,8 @@ def cmd_run(engine: Engine, dry_run: bool, out: Out = print, record: bool = Fals
     else:
         report = engine.run(dry_run=dry_run)
     report.setdefault("days", engine.ctx.rules["lookback_days"])
+    if "promises" not in report:         # the declared promises, from the requests this run followed (#36)
+        report["promises"] = engine.check_promises(report["leads"], getattr(engine, "ran_at", None) or utcnow(), dry_run)
     acted, would = report["acted"], report["would"]
     items, attention = report.get("skipped_items") or [], report.get("attention") or []
     summary = [f"  Followed {ui.plural(len(report['leads']), 'demo request')} from the last {engine.ctx.rules['lookback_days']} days.",
@@ -209,6 +211,10 @@ def cmd_run(engine: Engine, dry_run: bool, out: Out = print, record: bool = Fals
                        "They are in the audit report, and Dexraflow does not act on them.")
     if not acted and not would and not people:
         details.append("  Nothing is stuck.")
+    if report.get("promises"):
+        from . import promise_run
+        details.append("Promises (what each connected tool should do next, checked from this run's requests):")
+        details += promise_run.lines(report["promises"])
     if report.get("resent"):
         details.append(f"  Sent {ui.plural(report['resent'], 'message')} that an earlier run could not deliver.")
     if items:
