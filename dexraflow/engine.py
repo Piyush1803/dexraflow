@@ -28,7 +28,7 @@ from .capabilities import IN_WORDS, READ_REPLIES, ConnectorError
 from .errors import CATALOG, code_of, mask
 from .checks import Check, NotUndoable
 from .crm import CRM, CRMError, MissingScope, WriteRefused
-from .notify import Notifier
+from .notify import ConsoleNotifier, Notifier
 from .storage import Storage
 from .util import elapsed, iso, parse_ts, utcnow
 
@@ -292,14 +292,15 @@ class Engine:
         """Every declared promise, from the leads a run built; `dexraflow run` calls this after
         the run (#36). Reports only: nothing is written to any tool. Outside a dry run, each
         finding of a broken promise is sent once per day; which ones were sent is stored, so a
-        run every hour repeats none."""
+        run every hour repeats none. Only a real notifier such as Slack gets them: with the
+        terminal notifier they are already in the run's Promises section."""
         from . import promise_run
         weeks = promise_run.BASELINE_WEEKS + 1
         stored = self.ctx.storage.list_leads(since=(now - timedelta(weeks=weeks)).isoformat(), limit=5000)
         results = [r.as_dict() for r in promise_run.check_all(
             self.ctx.crm, self.sources, leads, stored, self.ctx.rules, now,
             [c.name for c in self.checks if not self.ctx.crm.missing(*c.requires)])]
-        if dry_run:
+        if dry_run or isinstance(self.ctx.notifier, ConsoleNotifier):
             return results
         day = now.astimezone(ZoneInfo(self.ctx.rules.get("timezone") or "UTC")).date()
         for r in results:
