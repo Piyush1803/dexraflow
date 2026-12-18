@@ -8,6 +8,7 @@ from dexraflow import checks as checks_pkg
 from dexraflow import cli
 from dexraflow.capabilities import CRM_ALL, READ_REPLIES
 from dexraflow.engine import Engine, lead_key, to_row
+from dexraflow.notify import SlackNotifier
 from dexraflow.promise_run import declared
 from tests.conftest import NOW, ago
 
@@ -16,6 +17,24 @@ def promises(world, engine=None, dry_run=True):
     engine = engine or world.engine()
     report = engine.run(NOW, dry_run=True)                 # the requests, with nothing done to them
     return {p["name"]: p for p in engine.check_promises(report["leads"], NOW, dry_run)}
+
+
+def with_slack(world, up=True):
+    """An engine whose notifier is Slack (a made-up webhook), and the messages it posted."""
+    posted: list[str] = []
+
+    class Slack(SlackNotifier):
+        def __init__(self):
+            super().__init__("https://hooks.example.com/services/made-up", post=None)
+
+        def send(self, text, card=None, to=None):
+            if up:
+                posted.append(text)
+            return up
+
+    engine = world.engine()
+    engine.ctx.notifier = Slack()
+    return engine, posted
 
 
 def answered(world, email, minutes_ago, reply_after=20):
@@ -115,24 +134,33 @@ def test_a_dry_run_posts_nothing_and_stores_nothing(world):
 def test_a_broken_promise_is_posted_once_a_day_however_often_the_run_is(world):
     for i in range(3):
         world.lead(f"silent{i}@example.com", 120 + i, owner="11")
-    engine = world.engine()
+    engine, sent = with_slack(world)
     for _ in range(3):
         engine.check_promises(engine.run(NOW, dry_run=True)["leads"], NOW, dry_run=False)
-    posted = [s for s in world.said if s.startswith("Promise broken")]
+    posted = [s for s in sent if s.startswith("Promise broken")]
     assert posted == ["Promise broken: owner to reply. Nothing came out: 3 × owner assigned, and not one reply logged "
                       "within 1 hour. Dexraflow changed nothing for this; look at the tool that should have done it."]
     assert "@example.com" not in posted[0]                 # counts only: no addresses in Slack
     engine.check_promises(engine.run(NOW + timedelta(days=1), dry_run=True)["leads"], NOW + timedelta(days=1), dry_run=False)
-    assert len([s for s in world.said if s.startswith("Promise broken")]) == 2     # the next day says it again
+    assert len([s for s in sent if s.startswith("Promise broken")]) == 2     # the next day says it again
 
 
 def test_a_message_that_could_not_be_sent_is_tried_again_next_run(world):
     for i in range(3):
         world.lead(f"silent{i}@example.com", 120 + i, owner="11")
-    engine = world.engine()
-    engine.ctx.notifier.send = lambda text, card=None: False
+    engine, _ = with_slack(world, up=False)
     engine.check_promises(engine.run(NOW, dry_run=True)["leads"], NOW, dry_run=False)
     assert not world.storage.sent_before(f"promise:{NOW.date()}:owner_to_reply:nothing_came_out")
+
+
+def test_without_slack_a_broken_promise_is_not_printed_again(world):
+    for i in range(3):
+        world.lead(f"silent{i}@example.com", 120 + i, owner="11")
+    engine = world.engine()                                # the terminal notifier
+    found = {p["name"]: p for p in engine.check_promises(engine.run(NOW, dry_run=True)["leads"], NOW, dry_run=False)}
+    assert found["owner_to_reply"]["status"] == "broken"   # still in the Promises section of the run
+    assert not [s for s in world.said if s.startswith("Promise broken")]
+    assert world.storage._c.execute("select count(*) from sent").fetchone()[0] == 0
 
 
 def test_promise_checks_write_nothing_to_the_crm(world):
