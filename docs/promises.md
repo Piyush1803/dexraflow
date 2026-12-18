@@ -160,7 +160,8 @@ of its output: kept, broken (with what was found), or not checked (with why).
   of the last four weeks, so one drop in demo requests is one finding.
 - **Slack:** with `SLACK_WEBHOOK_URL` set, each finding of a broken promise is posted once a
   day, with counts only, no names and no addresses. Which ones were posted is stored, so a
-  run every hour does not repeat them. A dry run posts and stores nothing.
+  run every hour does not repeat them. A dry run posts and stores nothing. Without Slack
+  they are not printed again: the Promises section of the run already lists them.
 - **Reports only.** No promise check writes to any tool.
 
 `dexraflow check` and `dexraflow monitor` do not show promises yet.
