@@ -38,6 +38,8 @@ class SqliteStorage(Storage):
               id integer primary key autoincrement, started_at text not null, data text not null);
             create table if not exists findings (
               key text primary key, data text not null);
+            create table if not exists sent (
+              key text primary key, sent_at text not null);
         """)
         self._c.commit()
 
@@ -158,6 +160,14 @@ class SqliteStorage(Storage):
         with self._lock:
             self._c.execute("insert into findings (key, data) values (?,?) on conflict(key) do update set data=excluded.data",
                             (row["key"], json.dumps(row, default=str)))
+            self._c.commit()
+
+    def sent_before(self, key: str) -> bool:
+        return self._c.execute("select 1 from sent where key=?", (key,)).fetchone() is not None
+
+    def mark_sent(self, key: str) -> None:
+        with self._lock:
+            self._c.execute("insert or ignore into sent (key, sent_at) values (?,?)", (key, self._clock().isoformat()))
             self._c.commit()
 
     def close(self) -> None:

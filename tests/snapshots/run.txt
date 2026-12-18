@@ -18,6 +18,10 @@ Details
   action 2 [applied] no.reply@example.com: Reminder sent: no logged reply after 60 minutes
   action 3 [suggested] no.reply@example.com: Manager told; reassignment waits for your approval: no logged reply after 2 hours
   would create contact for no.contact@example.com: form fill had no contact after 15 minutes (this rule is off)
+Promises (what each connected tool should do next, checked from this run's requests):
+  form to contact: kept. Stuck requests: covered by form_no_contact.
+  contact to owner: kept. Stuck requests: covered by no_owner.
+  owner to reply: kept. Stuck requests: covered by no_reply_remind.
 The rules that are off changed nothing. Turn a rule on in rules.yaml (or with `dexraflow ask`) to let Dexraflow act.
 
 Next: dexraflow apply 3  (approve the action that is waiting)

@@ -27,7 +27,7 @@ does not mean Dexraflow can detect it.
 | [GTM-002](#gtm-002-contact-created-without-an-owner) | Contact created without an owner | Supported |
 | [GTM-003](#gtm-003-inbound-lead-receives-no-logged-reply) | Inbound lead receives no logged reply | Supported |
 | [GTM-004](#gtm-004-lead-exceeds-the-escalation-window) | Lead exceeds the escalation window | Supported |
-| [GTM-005](#gtm-005-crm-synchronization-silently-fails) | CRM synchronization silently fails | Proposed |
+| [GTM-005](#gtm-005-crm-synchronization-silently-fails) | CRM synchronization silently fails | Experimental |
 | [GTM-006](#gtm-006-ai-agent-writes-incorrect-crm-data) | AI agent writes incorrect CRM data | Proposed |
 | [GTM-007](#gtm-007-enrichment-workflow-silently-stops) | Enrichment workflow silently stops | Proposed |
 | [GTM-008](#gtm-008-duplicate-contacts-across-systems) | Duplicate contacts across systems | Proposed |
@@ -111,18 +111,18 @@ To see GTM-001 to GTM-004 detected on made-up data, run `dexraflow demo` or
 
 | | |
 |---|---|
-| **Status** | Proposed |
+| **Status** | Experimental |
 | **Description** | A sync between two tools (for example a form tool and the CRM) stops: records stop arriving, with no error anywhere. |
 | **Expected outcome** | Records keep arriving in the target system at the usual rate. |
 | **Failure condition** | Items keep going in at the source, but nothing comes out at the target after the window; or the daily volume falls far below the usual for that weekday. |
 | **Business impact** | Every record during the outage is missing downstream until someone notices. |
 | **Integrations** | Any pair of tools with a connector. |
 | **Detection signals** | Ids and times of items on both sides, and daily counts. |
-| **Detection method** | The generic promise checks `nothing_came_out` and `volume_dropped` already exist as a tested library ([`dexraflow/promise_checks.py`](dexraflow/promise_checks.py), `tests/test_promise_checks.py`). No command runs them yet ([#36](https://github.com/dexraflow/dexraflow/issues/36)), so Dexraflow does not detect this today. GTM-001 covers the form-to-CRM case for a single request. |
+| **Detection method** | `dexraflow run` checks the promise `form_to_contact` with `nothing_came_out` and `volume_dropped` ([`dexraflow/promise_run.py`](dexraflow/promise_run.py), [#36](https://github.com/dexraflow/dexraflow/issues/36)), so a form-to-CRM sync that stops, or form fills that stop arriving, are reported. Other pairs of tools need a connector that can list both sides, so they are not detected yet. GTM-001 covers the form-to-CRM case for a single request. |
 | **Reproduce** | Not yet. |
 | **Corrective action** | Report the gap and the time it started; re-sync is up to the tool. |
 | **Limitations** | Needs a connector that can list both sides. |
-| **Source and tests** | Building blocks only: [`dexraflow/promise_checks.py`](dexraflow/promise_checks.py), [`docs/promises.md`](docs/promises.md). |
+| **Source and tests** | [`dexraflow/promise_run.py`](dexraflow/promise_run.py), [`dexraflow/promise_checks.py`](dexraflow/promise_checks.py), `tests/test_promise_run.py::test_a_drop_in_requests_is_reported_once_on_the_first_step`, [`docs/promises.md`](docs/promises.md). |
 
 ## GTM-006: AI agent writes incorrect CRM data
 
