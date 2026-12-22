@@ -79,6 +79,9 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- `dexraflow doctor` now checks a Salesforce token with Salesforce (one read-only query): a
+  wrong or expired token, or a token for another org than SALESFORCE_ORG_ID, fails instead of
+  showing "Ready". The clock line names the connected CRM instead of always HubSpot (#37).
 - Checkout installs on Python versions below 3.10 select a compatible build backend so the
   setup script can show the minimum-version error. Refs #32.
 - ROADMAP listed a Salesforce connector as in progress; no code exists, so it is planned (#37).

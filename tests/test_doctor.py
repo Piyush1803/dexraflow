@@ -302,3 +302,51 @@ def test_the_run_check_keeps_the_full_fix(monkeypatch, tmp_path):
     f = doctor.examine(network=False)
     shown = "\n".join(doctor.render(f, only_failures=True))                  # what `dexraflow run` prints before stopping
     assert "Fix: Run `dexraflow connect hubspot` for the guided setup" in shown and "see \"Worth following up\"" not in shown
+
+
+SF_TOKEN = "00Dmade-up!salesforce-session-token-0001"
+SF_ORG = "00D000000000001AAA"
+
+
+def sf_query(status=200, org=SF_ORG, date=None):
+    headers = {"Date": format_datetime(date or datetime.now(timezone.utc), usegmt=True)}
+    body = {"totalSize": 1, "done": True, "records": [{"attributes": {"type": "Organization"}, "Id": org}]} if status == 200 \
+        else [{"errorCode": "INVALID_SESSION_ID", "message": "Session expired or invalid"}]
+    return {"request": {"method": "GET", "url": "https://example.my.salesforce.com/services/data/v",
+                        "params_contains": {"q": "SELECT Id FROM Organization LIMIT 1"}},
+            "response": {"status": status, "json": body, "headers": headers}}
+
+
+@pytest.fixture
+def salesforce(monkeypatch, tmp_path):
+    """A folder set up for the Salesforce connector, with a made-up token and org."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "rules.yaml").write_text("timezone: Europe/Berlin\n", encoding="utf-8")
+    monkeypatch.setenv("DEXRAFLOW_CRM", "salesforce")
+    monkeypatch.setenv("SALESFORCE_ACCESS_TOKEN", SF_TOKEN)
+    monkeypatch.setenv("SALESFORCE_INSTANCE_URL", "https://example.my.salesforce.com")
+    monkeypatch.setenv("SALESFORCE_ORG_ID", SF_ORG)
+    return tmp_path
+
+
+def test_a_salesforce_token_is_checked_against_salesforce(salesforce):
+    code, text, _ = check([sf_query()])
+    assert code == 0 and "PASS  Salesforce key: is valid and belongs to the org in SALESFORCE_ORG_ID." in text
+    assert "Salesforce's clock" in text and "HubSpot's clock" not in text and SF_TOKEN not in text
+
+
+def test_a_wrong_or_expired_salesforce_token_fails_without_showing_it(salesforce):
+    code, text, _ = check([sf_query(status=401)])
+    assert code == 1 and "FAIL  Salesforce key: Salesforce rejected the access token. [DX201]" in text
+    assert "sf org auth show-access-token" in text and SF_TOKEN not in text and "HubSpot" not in "\n".join(lines(text, "fail"))
+
+
+def test_a_salesforce_token_for_another_org_fails(salesforce):
+    code, text, _ = check([sf_query(org="00D000000000002AAA")])
+    assert code == 1 and "belongs to another org than the one in SALESFORCE_ORG_ID" in text and "[DX202]" in text
+
+
+def test_the_15_character_form_of_the_org_id_matches(salesforce, monkeypatch):
+    monkeypatch.setenv("SALESFORCE_ORG_ID", SF_ORG[:15])
+    code, text, _ = check([sf_query()])
+    assert code == 0 and "PASS  Salesforce key" in text
