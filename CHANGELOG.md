@@ -79,6 +79,10 @@ All notable changes to this project are recorded here. The format follows
 
 ### Fixed
 
+- With Salesforce, the contact-to-owner promise no longer reads "broken: not one owner assigned"
+  on every run. Salesforce gives no time for when an owner was assigned, so an owned record now
+  counts as owned from when it was created, and the owner-to-reply promise is checked for it
+  instead of being skipped (#37).
 - Checkout installs on Python versions below 3.10 select a compatible build backend so the
   setup script can show the minimum-version error. Refs #32.
 - ROADMAP listed a Salesforce connector as in progress; no code exists, so it is planned (#37).
