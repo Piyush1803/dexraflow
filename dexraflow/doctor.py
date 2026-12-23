@@ -231,6 +231,53 @@ def check_hubspot_key(f: Facts, http: Any) -> str | None:
     return date
 
 
+SALESFORCE_KEY_FIX = ("Get a new token (with the Salesforce CLI: `sf org auth show-access-token`), put it in "
+                      "SALESFORCE_ACCESS_TOKEN in .env, then run `dexraflow doctor`.")
+
+
+def check_salesforce_key(f: Facts, http: Any) -> str | None:
+    """Ask Salesforce which org the token belongs to (one read-only query). Returns Salesforce's
+    clock (the Date header) when an answer came back."""
+    if f.crm != "salesforce":
+        return None
+    token = os.environ.get("SALESFORCE_ACCESS_TOKEN") or ""
+    instance = (os.environ.get("SALESFORCE_INSTANCE_URL") or "").rstrip("/")
+    if not token or not instance.startswith("https://"):
+        return None                             # the settings check already says what is missing
+    from .crm.salesforce import API_VERSION
+    version = (os.environ.get("SALESFORCE_API_VERSION") or API_VERSION).lstrip("v")
+    url = f"{instance}/services/data/v{version}/query"
+    try:
+        r = transport.send(lambda: http.request("GET", url, params={"q": "SELECT Id FROM Organization LIMIT 1"},
+                                                headers={"Authorization": f"Bearer {token}"}, timeout=15), attempts=2)
+        rows = ((r.json() or {}).get("records") or []) if r.status_code == 200 else []
+    except (transport.Unreachable, requests.RequestException) as e:
+        _line(f, FAIL, "Salesforce key", f"could not be checked: Salesforce did not answer ({getattr(e, 'reason', type(e).__name__)}).", "DX501")
+        return None
+    except ValueError:
+        _line(f, FAIL, "Salesforce key", "could not be checked: Salesforce's answer was not readable.", "DX601")
+        return None
+    date = (getattr(r, "headers", None) or {}).get("Date")
+    org = str((rows[0] or {}).get("Id") or "") if rows else ""
+    if r.status_code == 401:
+        f.key_ok = False
+        _line(f, FAIL, "Salesforce key", "Salesforce rejected the access token.", "DX201",
+              cause="The token was mistyped or has expired: Salesforce session tokens last a few hours.", fix=SALESFORCE_KEY_FIX)
+    elif r.status_code == 429:
+        _line(f, WARN, "Salesforce key", "could not be checked now: Salesforce is limiting requests.", "DX401")
+    elif r.status_code != 200:
+        _line(f, FAIL, "Salesforce key", f"could not be checked: Salesforce answered HTTP {r.status_code}.", "DX501" if r.status_code >= 500 else "DX601")
+    elif org and f.portal and org[:15] != f.portal[:15]:     # 15- and 18-character forms of one id
+        f.key_ok = False
+        _line(f, FAIL, "Salesforce key", "works, but it belongs to another org than the one in SALESFORCE_ORG_ID.", "DX202",
+              cause="SALESFORCE_ORG_ID in .env is not the org the token was issued for.",
+              fix="Set SALESFORCE_ORG_ID to the org id in Setup, Company Information, or use that org's token.")
+    else:
+        f.key_ok = True
+        _line(f, PASS, "Salesforce key", "is valid and belongs to the org in SALESFORCE_ORG_ID.")
+    return date
+
+
 def needed_scopes(f: Facts) -> list[tuple[str, str, bool]]:
     """[(scope, what it is for, required to run at all)] for the features switched on."""
     rules = f.rules or {}
@@ -355,6 +402,7 @@ def check_ai(f: Facts, probe: Callable[[str], None] | None) -> None:
 
 
 def check_clock(f: Facts, server_date: str | None, now: datetime | None = None) -> None:
+    crm = "Salesforce" if f.crm == "salesforce" else "HubSpot" if f.crm == "hubspot" else "the CRM"
     now = now or datetime.now(timezone.utc)
     stamp = now.strftime("%Y-%m-%d %H:%M UTC")
     try:
@@ -363,14 +411,14 @@ def check_clock(f: Facts, server_date: str | None, now: datetime | None = None) 
     except (TypeError, ValueError):
         server = None
     if server is None:
-        _line(f, PASS, "Clock", f"this machine says {stamp}. It could not be compared with HubSpot's clock.")
+        _line(f, PASS, "Clock", f"this machine says {stamp}. It could not be compared with {crm}'s clock.")
     elif abs((now - server).total_seconds()) > CLOCK_TOLERANCE:
         minutes = int(abs((now - server).total_seconds()) // 60)
-        _line(f, WARN, "Clock", f"this machine says {stamp}, which is {minutes} minutes away from HubSpot's clock.",
+        _line(f, WARN, "Clock", f"this machine says {stamp}, which is {minutes} minutes away from {crm}'s clock.",
               cause="The machine's clock is not set automatically.",
               fix="Turn on automatic date and time. With a wrong clock, leads look stuck too early or too late.")
     else:
-        _line(f, PASS, "Clock", f"this machine says {stamp}, in step with HubSpot's clock.")
+        _line(f, PASS, "Clock", f"this machine says {stamp}, in step with {crm}'s clock.")
     name = str((f.rules or {}).get("timezone") or RULES_DEFAULTS["timezone"])
     try:
         local = now.astimezone(ZoneInfo(name))
@@ -473,7 +521,7 @@ def examine(*, http: Any = None, send_test: bool = False, ai_probe: Callable[[st
     check_python(f)
     check_rules_file(f)
     check_settings(f)
-    date = check_hubspot_key(f, http) if network else None
+    date = (check_hubspot_key(f, http) or check_salesforce_key(f, http)) if network else None
     check_scopes(f)
     if network:
         check_slack(f, http, send_test)
